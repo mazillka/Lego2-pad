@@ -18,7 +18,8 @@ findings:
   warning: 6
   info: 4
   total: 10
-status: issues_found
+status: fixed
+fixed_at: 2026-07-30T14:05:42Z
 ---
 
 # Phase 02: Code Review Report
@@ -26,7 +27,7 @@ status: issues_found
 **Reviewed:** 2026-07-30T00:00:00Z
 **Depth:** standard
 **Files Reviewed:** 9
-**Status:** issues_found
+**Status:** fixed (all 6 Warning findings; Info findings out of fix scope, left as-is)
 
 ## Summary
 
@@ -55,6 +56,8 @@ function Content() {
   ...
 ```
 
+**Fix outcome:** fixed. Added `useEffect(() => { refresh(); }, [])` and imported `useEffect` in `plugin/src/index.tsx`. Build verified (`pnpm run build`). Commit `17cf78a`.
+
 ### WR-02: No error handling around RPC calls in the frontend
 
 **File:** `plugin/src/index.tsx:32-66`
@@ -76,6 +79,8 @@ async function refresh() {
 ```
 Apply the same pattern to `onToggleService`/`onSaveConfig`.
 
+**Fix outcome:** fixed. Wrapped `refresh`, `onToggleService`, and `onSaveConfig`'s RPC calls in `try`/`catch` with `toaster.toast(...)` on the caught error, in `plugin/src/index.tsx`. Build verified (`pnpm run build`). Commit `3e6e990`.
+
 ### WR-03: Informational/debug log lines bypass `decky.logger` and are silently dropped on-device
 
 **File:** `plugin/main.py:192-195, 290`
@@ -88,6 +93,8 @@ def _log_debug(msg: str, *args) -> None:
     else:
         log.debug(msg, *args)
 ```
+
+**Fix outcome:** fixed. Added `_log_debug` wrapper and routed `validate_structural`'s and `get_service_status`'s call sites through `_log_info`/`_log_debug` in `plugin/main.py`. `python3 -m pytest -q`: 180 passed. Commit `b0728dd`.
 
 ### WR-04: `atomic_write_json` silently narrows `config.json` to root-only 0600 on every save
 
@@ -107,6 +114,8 @@ os.chmod(tmp, mode)
 ```
 placed just before `os.replace(tmp, path)`.
 
+**Fix outcome:** fixed. `atomic_write_json` now stats the existing target, copies its mode + uid/gid onto the temp file via `os.chmod`/`os.chown` before `os.replace`, and defaults to `0644` with unchanged ownership when the target is new (`os.chown` failures are swallowed -- best-effort only, matters when running unprivileged e.g. under pytest). `python3 -m pytest -q`: 180 passed; manually verified mode preservation for both an existing 0644 target and a brand-new file. Commit `d691422`.
+
 ### WR-05: A failed `systemctl show` is indistinguishable from a genuinely inactive service in the UI
 
 **File:** `plugin/main.py:276-291`, `plugin/src/index.tsx:8, 78`
@@ -120,11 +129,15 @@ if (result.ok && result.service?.error) {
 }
 ```
 
+**Fix outcome:** fixed. Extended `ServiceState` with an optional `error` field, added a toast when `result.service?.error` is present in `refresh()`, and added a visible inline `PanelSectionRow` rendering the error, in `plugin/src/index.tsx`. Build verified (`pnpm run build`). Commit `8517975`.
+
 ### WR-06: `deploy-plugin.sh`'s dry-run preview can silently diverge from the real execution path
 
 **File:** `deploy-plugin.sh:33-35, 49, 53-55, 63`
 **Issue:** `REMOTE_MKDIR`/`REMOTE_RSYNC`/`REMOTE_RESTART` are built once (lines 33-35) and used only to print the `--dry-run` preview. The real execution path (`mkdir` on line 49, `rsync` on lines 53-55, `restart` on line 63) independently re-implements the same three commands rather than `eval`-ing the stored strings. If one copy is edited (e.g., adding an `--exclude` to the real rsync call) without updating the other, `--dry-run` stops accurately previewing what a real run will do — undermining the exact "prove the running build is the built one instead of trusting a clean exit code alone" goal this script states as its purpose.
 **Fix:** Build each command once (as an array, to avoid the existing `eval`-of-a-string pattern) and reuse the same array for both the dry-run echo and the real invocation, e.g. `RSYNC_ARGS=(-a --exclude=node_modules ... "$HOST:homebrew/plugins/ggglide/")` then `rsync "${RSYNC_ARGS[@]}"` in both branches.
+
+**Fix outcome:** fixed. Replaced `REMOTE_MKDIR`/`REMOTE_RSYNC`/`REMOTE_RESTART` strings with `MKDIR_ARGS`/`RSYNC_ARGS`/`RESTART_ARGS` arrays in `deploy-plugin.sh`, reused for both the `--dry-run` echo and the real invocation. `bash -n deploy-plugin.sh` passed; `./deploy-plugin.sh --dry-run` ran end-to-end (build + preview) and exited 0. Commit `30a6c24`.
 
 ## Info
 
