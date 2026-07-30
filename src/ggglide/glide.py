@@ -289,7 +289,10 @@ class AppConfig:
         # presets.default key is dropped and reported, not treated as an
         # unknown-slot-id error. Any other slot id outside the three fixed
         # custom ids is strict -- the whole load is rejected (D-08).
-        presets_data = dict(data.get("presets", {}))
+        presets_raw = data.get("presets", {})
+        if not isinstance(presets_raw, dict):
+            raise ValueError(f"presets must be an object, got {type(presets_raw).__name__}")
+        presets_data = dict(presets_raw)
         if "default" in presets_data:
             presets_data.pop("default")
             log.info("presets.default in config.json is ignored -- the "
@@ -300,7 +303,11 @@ class AppConfig:
 
         presets = {}
         for slot, default_label in _SLOT_LABELS.items():
-            slot_data = dict(presets_data.get(slot, {}))
+            slot_raw = presets_data.get(slot, {})
+            if not isinstance(slot_raw, dict):
+                raise ValueError(
+                    f"presets.{slot} must be an object, got {type(slot_raw).__name__}")
+            slot_data = dict(slot_raw)
             label = slot_data.pop("label", default_label)
             cleaned = {}
             for key, value in slot_data.items():

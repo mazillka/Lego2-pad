@@ -223,6 +223,44 @@ def test_install_sighup_reload_still_uses_plain_load():
     assert "load_or_default" not in inspect.getsource(g.install_sighup_reload)
 
 
+def test_null_presets_raises_valueerror_not_typeerror(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1", "presets": None,
+    }))
+    with pytest.raises(ValueError, match="presets"):
+        AppConfig.load(str(p))
+
+
+def test_non_dict_presets_raises_valueerror(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1", "presets": [1, 2, 3],
+    }))
+    with pytest.raises(ValueError, match="presets"):
+        AppConfig.load(str(p))
+
+
+def test_non_dict_preset_slot_raises_valueerror(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1",
+        "presets": {"custom1": 42},
+    }))
+    with pytest.raises(ValueError, match="custom1"):
+        AppConfig.load(str(p))
+
+
+def test_null_preset_slot_raises_valueerror(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1",
+        "presets": {"custom1": None},
+    }))
+    with pytest.raises(ValueError, match="custom1"):
+        AppConfig.load(str(p))
+
+
 def test_bounds_table_complete():
     assert BOUNDS["curve"] == (0.0, 1.0)
     required = {"flick_threshold", "friction", "speed_scale", "curve",
