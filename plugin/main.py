@@ -298,6 +298,20 @@ async def get_service_status() -> dict:
 _command_runner = run_command
 
 
+async def _run_command_with_timeout(*argv: str) -> tuple[int, str, str]:
+    """Defense-in-depth wrapper around `_command_runner` (BCK-05): the real
+    `run_command` already enforces SUBPROCESS_TIMEOUT internally, but a test
+    (or, in principle, any future rebinding of `_command_runner`) can bypass
+    that internal timeout entirely. Wrapping every call site here means a
+    command that never completes still returns within SUBPROCESS_TIMEOUT and
+    releases whichever verb's `self._lock` it was called under, instead of
+    holding the shared decky-loader event loop hostage indefinitely."""
+    try:
+        return await asyncio.wait_for(_command_runner(*argv), timeout=SUBPROCESS_TIMEOUT)
+    except asyncio.TimeoutError:
+        return -1, "", f"command timed out after {SUBPROCESS_TIMEOUT}s: {' '.join(argv)}"
+
+
 # --- Plugin class (decky-touching) ---------------------------------------
 
 
@@ -346,7 +360,7 @@ class Plugin:
             try:
                 verbs = ("start", "enable") if on else ("stop", "disable")
                 for verb in verbs:
-                    rc, out, err = await _command_runner(SYSTEMCTL, verb, UNIT)
+                    rc, out, err = await _run_command_with_timeout(SYSTEMCTL, verb, UNIT)
                     if rc != 0:
                         return {
                             "ok": False,
@@ -377,7 +391,7 @@ class Plugin:
                 # D-15: as root there is no PID bookkeeping to do --
                 # kill -s HUP is the whole reload contract the daemon
                 # already implements (install_sighup_reload).
-                rc, out, err = await _command_runner(
+                rc, out, err = await _run_command_with_timeout(
                     SYSTEMCTL, "kill", "-s", "HUP", UNIT)
                 if rc != 0:
                     return {
@@ -388,3 +402,20 @@ class Plugin:
             except Exception as e:
                 _log_error(f"save_config failed: {e}")
                 return {"ok": False, "error": str(e)}
+
+    # The daemon is deliberately independent of Decky (PROJECT.md's core
+    # architecture constraint: "инерция не должна умирать вместе с
+    # оверлеем" -- inertia must not die with the overlay). It runs as its
+    # own systemd unit, owns its own config file, and keeps tuning the
+    # owner set regardless of whether this plugin is installed at all. A
+    # cleanup hook that stopped the service, disabled the unit, or deleted
+    # the config on uninstall would silently undo the owner's tuning and
+    # stop inertia the instant the plugin was removed from the Quick
+    # Access Menu -- exactly the coupling this project exists to avoid.
+    # Do not "fix" this into an active cleanup step; the no-op below is
+    # the correct, deliberate behavior (T-02-04-01).
+    async def _uninstall(self) -> None:
+        _log_info(
+            "plugin uninstalling -- the daemon and its saved tuning are "
+            "intentionally left untouched"
+        )
