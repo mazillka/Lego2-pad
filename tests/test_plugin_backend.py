@@ -661,6 +661,53 @@ def test_never_returning_command_runner_releases_lock_via_timeout(monkeypatch):
     ]
 
 
+# --- The real run_command's own timeout kills the child, not the outer
+# _run_command_with_timeout circuit breaker racing it (WR-01) ---
+
+
+def test_run_command_with_timeout_kills_real_child_via_inner_timeout(monkeypatch):
+    """Drives the REAL `run_command` (not a rebound fake) through
+    `_run_command_with_timeout` and asserts the subprocess is killed by
+    `run_command`'s own internal timeout+kill, proving the outer wrapper's
+    deadline never fires first and orphans the child (the WR-01 regression:
+    identical outer/inner durations meant the outer `wait_for` cancelled the
+    task before `run_command`'s own `except asyncio.TimeoutError` cleanup
+    ever ran)."""
+    monkeypatch.setattr(plugin, "_command_runner", plugin.run_command)
+
+    class _FakeProc:
+        def __init__(self):
+            self.killed = False
+            self.returncode = None
+
+        async def communicate(self):
+            await asyncio.Event().wait()  # never completes -- simulates a hang
+
+        def kill(self):
+            self.killed = True
+            self.returncode = -9
+
+        async def wait(self):
+            return self.returncode
+
+    fake_proc = _FakeProc()
+
+    async def fake_create_subprocess_exec(*argv, **kwargs):
+        return fake_proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+
+    async def run():
+        return await plugin._run_command_with_timeout(
+            "/bin/sleep", "5", timeout=0.05
+        )
+
+    rc, out, err = asyncio.run(run())
+    assert fake_proc.killed is True
+    assert rc == -1
+    assert "timed out" in err
+
+
 # --- Vendored payload members (Phase 4, D-45/D-52) ---
 
 

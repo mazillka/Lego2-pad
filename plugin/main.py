@@ -479,7 +479,14 @@ async def run_command(*argv: str, timeout: float = SUBPROCESS_TIMEOUT) -> tuple[
     """Run argv as a list-form subprocess (no shell interpretation ever
     enabled), with a sanitized env and a bounded timeout (D-23). On
     timeout, kills the child and returns a non-zero code with a stderr
-    string naming the timeout -- never leaves the child running."""
+    string naming the timeout -- never leaves the child running.
+
+    Also kills the child on `asyncio.CancelledError` (WR-01): if the outer
+    `_run_command_with_timeout` circuit breaker ever cancels this call --
+    e.g. because a rebound `_command_runner` bypassed this function's own
+    timeout entirely -- the child must still be reaped here before the
+    cancellation propagates, rather than leaking an orphaned root-owned
+    process."""
     proc = await asyncio.create_subprocess_exec(
         *argv,
         env=SANITIZED_ENV,
@@ -488,6 +495,10 @@ async def run_command(*argv: str, timeout: float = SUBPROCESS_TIMEOUT) -> tuple[
     )
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.CancelledError:
+        proc.kill()
+        await proc.wait()
+        raise
     except asyncio.TimeoutError:
         proc.kill()
         await proc.wait()
@@ -538,11 +549,25 @@ async def _run_command_with_timeout(
     `monkeypatch.setattr(plugin, "SUBPROCESS_TIMEOUT", ...)` in tests (and
     any future runtime reconfiguration). install_daemon/uninstall_daemon
     pass INSTALL_TIMEOUT explicitly since `enable --now` starts a real
-    service and 5s is too tight for it."""
+    service and 5s is too tight for it.
+
+    The outer `asyncio.wait_for` deadline here is deliberately
+    `effective_timeout + 1`, materially *larger* than the timeout passed
+    into `_command_runner` (WR-01): `run_command` already enforces its own
+    identical-duration internal timeout and kills the child on expiry, so
+    giving this wrapper the same duration made the outer deadline fire
+    first (its clock starts before `run_command` even reaches
+    `create_subprocess_exec`), cancelling `run_command` before its own
+    `except asyncio.TimeoutError` cleanup ever ran and leaking the real
+    child process. Making this a strictly-larger last-resort circuit
+    breaker means the inner timeout always wins the race under a real
+    `run_command`; it only ever fires for a rebound `_command_runner` (e.g.
+    in tests) that ignores its own `timeout` argument entirely."""
     effective_timeout = SUBPROCESS_TIMEOUT if timeout is None else timeout
     try:
         return await asyncio.wait_for(
-            _command_runner(*argv, timeout=effective_timeout), timeout=effective_timeout
+            _command_runner(*argv, timeout=effective_timeout),
+            timeout=effective_timeout + 1,
         )
     except asyncio.TimeoutError:
         return -1, "", f"command timed out after {effective_timeout}s: {' '.join(argv)}"
