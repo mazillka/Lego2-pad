@@ -251,3 +251,7 @@ None -- no external service configuration required. `device/VERIFY-phase-01.md` 
 ---
 *Phase: 01-daemon-config-foundation*
 *Completed: 2026-07-30*
+
+## Self-Check: PASSED
+
+All created/modified files found on disk; all task/summary commit hashes (`9ad382a`, `ecc2b33`, `02ff2f3`, `3759758`, `8903873`, `bc0b2be`) found in git history.
