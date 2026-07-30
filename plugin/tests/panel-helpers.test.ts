@@ -1,0 +1,381 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import fs from "node:fs";
+import path from "node:path";
+
+import {
+  BOUNDS,
+  STEPS,
+  PRESET_IDS,
+  DEFAULT_PRESET,
+  SLOT_LABELS,
+  readPresetField,
+  quantizeToStep,
+  withPresetField,
+  createDocDebouncer,
+  createSequenceGuard,
+  physicsControlsDisabled,
+} from "../src/panel-helpers.ts";
+import type { ConfigDoc, PhysicsField, PresetDoc } from "../src/panel-helpers.ts";
+
+// --- Fake timer pair (the injection seam createDocDebouncer accepts) ---
+// A virtual clock + queue of {id, at, fn} entries, driven manually --
+// real setTimeout in this suite would be slow and flaky (the debounce
+// contract this file proves is exactly the reason the seam exists).
+function makeFakeTimers() {
+  let now = 0;
+  let nextId = 1;
+  const entries: { id: number; at: number; fn: () => void }[] = [];
+
+  return {
+    setTimeout(fn: () => void, ms: number): number {
+      const id = nextId++;
+      entries.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout(id: number): void {
+      const idx = entries.findIndex((e) => e.id === id);
+      if (idx !== -1) entries.splice(idx, 1);
+    },
+    advance(ms: number): void {
+      now += ms;
+      // A fired callback may itself schedule a new timer (schedule()
+      // called from inside flush) -- keep draining due entries in
+      // scheduled order until none are left.
+      let fired = true;
+      while (fired) {
+        fired = false;
+        const due = entries.filter((e) => e.at <= now).sort((a, b) => a.at - b.at);
+        if (due.length > 0) {
+          const entry = due[0];
+          entries.splice(entries.indexOf(entry), 1);
+          entry.fn();
+          fired = true;
+        }
+      }
+    },
+  };
+}
+
+// --- createDocDebouncer: coalescing / flush / cancel-on-flushNow ---
+
+test("createDocDebouncer: many schedule() calls in one window flush exactly once, with the LAST document scheduled", () => {
+  const timers = makeFakeTimers();
+  const flushed: number[] = [];
+  const debouncer = createDocDebouncer<number>(300, (doc) => flushed.push(doc), timers);
+
+  debouncer.schedule(1);
+  timers.advance(100);
+  debouncer.schedule(2);
+  timers.advance(100);
+  debouncer.schedule(3);
+  timers.advance(300);
+
+  assert.deepStrictEqual(flushed, [3]);
+});
+
+test("createDocDebouncer: schedule() then flushNow() flushes once immediately; a later timer expiry does not double-fire", () => {
+  const timers = makeFakeTimers();
+  const flushed: number[] = [];
+  const debouncer = createDocDebouncer<number>(300, (doc) => flushed.push(doc), timers);
+
+  debouncer.schedule(1);
+  debouncer.flushNow();
+  assert.deepStrictEqual(flushed, [1]);
+
+  timers.advance(1000);
+  assert.deepStrictEqual(flushed, [1]);
+});
+
+test("createDocDebouncer: flushNow() with nothing pending never calls flush", () => {
+  const timers = makeFakeTimers();
+  const flushed: number[] = [];
+  const debouncer = createDocDebouncer<number>(300, (doc) => flushed.push(doc), timers);
+
+  debouncer.flushNow();
+  assert.deepStrictEqual(flushed, []);
+});
+
+test("createDocDebouncer: two schedule() calls separated by more than the delay flush twice -- coalesces, does not swallow", () => {
+  const timers = makeFakeTimers();
+  const flushed: number[] = [];
+  const debouncer = createDocDebouncer<number>(300, (doc) => flushed.push(doc), timers);
+
+  debouncer.schedule(1);
+  timers.advance(300);
+  debouncer.schedule(2);
+  timers.advance(300);
+
+  assert.deepStrictEqual(flushed, [1, 2]);
+});
+
+// --- quantizeToStep ---
+
+test("quantizeToStep: snaps to the nearest step and trims floating-point noise", () => {
+  assert.strictEqual(quantizeToStep(0.15000000000000002, 0.01), 0.15);
+  assert.strictEqual(quantizeToStep(3.04, 0.1), 3.0);
+});
+
+test("quantizeToStep: never clamps -- a value far outside a field's range comes back with its magnitude unchanged", () => {
+  // 500.03 is far outside friction's [0.5, 10] range; quantizeToStep has
+  // no bounds knowledge at all, so it must quantize the magnitude
+  // as-is, not force it toward any range.
+  assert.strictEqual(quantizeToStep(500.03, 0.1), 500.0);
+});
+
+// --- withPresetField: full-document preservation ---
+
+const FULL_DOC: ConfigDoc = {
+  version: 2,
+  active_preset: "custom1",
+  mode_presets: { desktop: null, gamescope: null },
+  presets: {
+    custom1: {
+      label: "Custom 1",
+      flick_threshold: 1000,
+      friction: 3.0,
+      speed_scale: 0.15,
+      curve: 1.0,
+      stop_speed: 30,
+      max_speed: 8000,
+      tap_click_in_gamescope: true,
+    },
+    custom2: {
+      label: "Custom 2",
+      flick_threshold: 900,
+      friction: 2.5,
+      speed_scale: 0.2,
+      curve: 0.5,
+      stop_speed: 25,
+      max_speed: 7000,
+      tap_click_in_gamescope: false,
+    },
+    custom3: {
+      label: "Custom 3",
+      flick_threshold: 1100,
+      friction: 4.0,
+      speed_scale: 0.1,
+      curve: 0.8,
+      stop_speed: 35,
+      max_speed: 9000,
+      tap_click_in_gamescope: true,
+    },
+  },
+  tick: 0.008,
+  device_filter: "",
+  grab_in_gamescope: false,
+  tap_max_duration: 0.18,
+  tap_max_distance: 30.0,
+  some_future_flag: true,
+};
+
+test("withPresetField: preserves every untouched top-level key, every other preset slot, an unrecognized top-level key, and the target slot's own label", () => {
+  const next = withPresetField(FULL_DOC, "custom1", "friction", 5.5);
+
+  assert.strictEqual(next.tick, FULL_DOC.tick);
+  assert.strictEqual(next.device_filter, FULL_DOC.device_filter);
+  assert.strictEqual(next.grab_in_gamescope, FULL_DOC.grab_in_gamescope);
+  assert.strictEqual(next.tap_max_duration, FULL_DOC.tap_max_duration);
+  assert.strictEqual(next.tap_max_distance, FULL_DOC.tap_max_distance);
+  assert.strictEqual(next.some_future_flag, true);
+
+  assert.deepStrictEqual(next.presets!.custom2, FULL_DOC.presets!.custom2);
+  assert.deepStrictEqual(next.presets!.custom3, FULL_DOC.presets!.custom3);
+
+  assert.strictEqual(next.presets!.custom1!.label, "Custom 1");
+  assert.strictEqual(next.presets!.custom1!.friction, 5.5);
+  assert.strictEqual(next.presets!.custom1!.flick_threshold, FULL_DOC.presets!.custom1!.flick_threshold);
+  assert.strictEqual(next.presets!.custom1!.tap_click_in_gamescope, FULL_DOC.presets!.custom1!.tap_click_in_gamescope);
+
+  // The original document must be untouched (deep copy, not mutation).
+  assert.strictEqual(FULL_DOC.presets!.custom1!.friction, 3.0);
+});
+
+test("withPresetField: seeds a missing target slot from DEFAULT_PRESET with its positional label before applying the field", () => {
+  const doc: ConfigDoc = { version: 2, active_preset: "custom2", presets: {} };
+  const next = withPresetField(doc, "custom2", "curve", 0.25);
+
+  assert.strictEqual(next.presets!.custom2!.label, "Custom 2");
+  assert.strictEqual(next.presets!.custom2!.friction, DEFAULT_PRESET.friction);
+  assert.strictEqual(next.presets!.custom2!.flick_threshold, DEFAULT_PRESET.flick_threshold);
+  assert.strictEqual(next.presets!.custom2!.curve, 0.25);
+});
+
+test("withPresetField: never introduces a slot for the immutable id into a document that lacked one", () => {
+  const doc: ConfigDoc = {
+    version: 2,
+    active_preset: "custom1",
+    presets: { custom1: { ...DEFAULT_PRESET, label: "Custom 1" } },
+  };
+  const next = withPresetField(doc, "custom1", "friction", 6.0);
+
+  assert.strictEqual("default" in (next.presets ?? {}), false);
+});
+
+// --- readPresetField ---
+
+test("readPresetField: a field missing from an existing slot falls back to DEFAULT_PRESET's value", () => {
+  const doc: ConfigDoc = {
+    version: 2,
+    active_preset: "custom1",
+    presets: {
+      custom1: {
+        label: "Custom 1",
+        flick_threshold: 1000,
+        friction: 3,
+        speed_scale: 0.15,
+        stop_speed: 30,
+        max_speed: 8000,
+        tap_click_in_gamescope: true,
+      } as PresetDoc,
+    },
+  };
+  // simulate a hand-edited config.json that omits `curve` inside the slot
+  delete (doc.presets!.custom1 as Record<string, unknown>).curve;
+
+  assert.strictEqual(readPresetField(doc, "custom1", "curve"), DEFAULT_PRESET.curve);
+});
+
+test("readPresetField: a missing slot entirely falls back to DEFAULT_PRESET", () => {
+  const doc: ConfigDoc = { version: 2, active_preset: "custom1", presets: {} };
+  assert.strictEqual(readPresetField(doc, "custom1", "friction"), DEFAULT_PRESET.friction);
+});
+
+test("readPresetField: the immutable id always returns DEFAULT_PRESET, even when the doc carries a differing slot of that name", () => {
+  const doc: ConfigDoc = {
+    version: 2,
+    active_preset: "default",
+    presets: { default: { ...DEFAULT_PRESET, friction: 999 } },
+  };
+  assert.strictEqual(readPresetField(doc, "default", "friction"), DEFAULT_PRESET.friction);
+});
+
+// --- physicsControlsDisabled (D-42) ---
+
+test("physicsControlsDisabled: true for the immutable id and for null, false for every custom id", () => {
+  assert.strictEqual(physicsControlsDisabled("default"), true);
+  assert.strictEqual(physicsControlsDisabled(null), true);
+  assert.strictEqual(physicsControlsDisabled("custom1"), false);
+  assert.strictEqual(physicsControlsDisabled("custom2"), false);
+  assert.strictEqual(physicsControlsDisabled("custom3"), false);
+});
+
+// --- createSequenceGuard ---
+
+test("createSequenceGuard: only the newest token is latest, even after further tokens are issued", () => {
+  const guard = createSequenceGuard();
+  const t1 = guard.begin();
+  const t2 = guard.begin();
+
+  assert.strictEqual(guard.isLatest(t2), true);
+  assert.strictEqual(guard.isLatest(t1), false);
+
+  const t3 = guard.begin();
+  assert.strictEqual(guard.isLatest(t3), true);
+  assert.strictEqual(guard.isLatest(t2), false);
+  assert.strictEqual(guard.isLatest(t1), false);
+});
+
+// --- STEPS: every field's BOUNDS endpoints reachable from the low end ---
+
+test("STEPS: every field's BOUNDS range is a whole number of steps (both endpoints reachable)", () => {
+  for (const field of Object.keys(BOUNDS) as PhysicsField[]) {
+    const [low, high] = BOUNDS[field];
+    const step = STEPS[field];
+    const stepsCount = (high - low) / step;
+    const rounded = Math.round(stepsCount);
+    assert.ok(
+      Math.abs(stepsCount - rounded) < 1e-6,
+      `${field}: (high-low)/step = ${stepsCount} is not a whole number of steps`,
+    );
+  }
+});
+
+// --- Constants sync: panel-helpers.ts must never drift from glide.py ---
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const glidePyPath = path.join(here, "..", "..", "src", "ggglide", "glide.py");
+const glideSrc = fs.readFileSync(glidePyPath, "utf8");
+
+test("constants sync: BOUNDS mirrors glide.py's BOUNDS dict for every field the panel exposes", () => {
+  const bodyMatch = glideSrc.match(/BOUNDS: dict\[str, tuple\[float, float\]\] = \{([\s\S]*?)\n\}/);
+  assert.ok(bodyMatch, "failed to locate the BOUNDS dict literal in glide.py's source text");
+  const body = bodyMatch![1];
+
+  const fieldRe = /"([a-z_]+)":\s*\(([\d.]+),\s*([\d.]+)\)/g;
+  const parsed: Record<string, [number, number]> = {};
+  let m: RegExpExecArray | null;
+  while ((m = fieldRe.exec(body)) !== null) {
+    parsed[m[1]] = [Number(m[2]), Number(m[3])];
+  }
+
+  // glide.py's BOUNDS has 9 entries (6 preset-owned + 3 global fields the
+  // panel doesn't expose). A regex miss that silently parsed zero fields
+  // would certify the sync test as green while comparing nothing.
+  assert.strictEqual(
+    Object.keys(parsed).length,
+    9,
+    "expected to parse exactly 9 BOUNDS fields out of glide.py -- a regex drift would silently compare zero fields",
+  );
+
+  for (const field of Object.keys(BOUNDS) as PhysicsField[]) {
+    assert.deepStrictEqual(BOUNDS[field], parsed[field], `BOUNDS.${field} has drifted from glide.py`);
+  }
+});
+
+test("constants sync: DEFAULT_PRESET mirrors glide.py's DEFAULT_PRESET constructor call field for field", () => {
+  const bodyMatch = glideSrc.match(/DEFAULT_PRESET = Preset\(([\s\S]*?)\n\)/);
+  assert.ok(bodyMatch, "failed to locate the DEFAULT_PRESET = Preset(...) call in glide.py's source text");
+  const body = bodyMatch![1];
+
+  const fieldRe = /(\w+)=("[^"]*"|True|False|[\d.]+)/g;
+  const parsed: Record<string, string | number | boolean> = {};
+  let m: RegExpExecArray | null;
+  while ((m = fieldRe.exec(body)) !== null) {
+    const raw = m[2];
+    if (raw === "True") parsed[m[1]] = true;
+    else if (raw === "False") parsed[m[1]] = false;
+    else if (raw.startsWith('"')) parsed[m[1]] = raw.slice(1, -1);
+    else parsed[m[1]] = Number(raw);
+  }
+
+  assert.strictEqual(
+    Object.keys(parsed).length,
+    8,
+    "expected to parse exactly 8 DEFAULT_PRESET fields out of glide.py -- a regex drift would silently compare zero fields",
+  );
+
+  for (const field of Object.keys(DEFAULT_PRESET) as (keyof typeof DEFAULT_PRESET)[]) {
+    assert.strictEqual(DEFAULT_PRESET[field], parsed[field], `DEFAULT_PRESET.${field} has drifted from glide.py`);
+  }
+});
+
+test("constants sync: PRESET_IDS equals glide.py's PRESET_IDS tuple", () => {
+  const match = glideSrc.match(/PRESET_IDS = \(([^)]*)\)/);
+  assert.ok(match, "failed to locate PRESET_IDS = (...) in glide.py's source text");
+  const parsed = match![1]
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .map((s) => s.replace(/^"|"$/g, ""));
+
+  assert.strictEqual(parsed.length, 4, "expected to parse exactly 4 PRESET_IDS entries out of glide.py");
+  assert.deepStrictEqual(parsed, [...PRESET_IDS]);
+});
+
+test("constants sync: SLOT_LABELS equals glide.py's _SLOT_LABELS dict", () => {
+  const bodyMatch = glideSrc.match(/_SLOT_LABELS = \{([^}]*)\}/);
+  assert.ok(bodyMatch, "failed to locate _SLOT_LABELS = {...} in glide.py's source text");
+  const body = bodyMatch![1];
+
+  const fieldRe = /"(\w+)":\s*"([^"]*)"/g;
+  const parsed: Record<string, string> = {};
+  let m: RegExpExecArray | null;
+  while ((m = fieldRe.exec(body)) !== null) {
+    parsed[m[1]] = m[2];
+  }
+
+  assert.strictEqual(Object.keys(parsed).length, 3, "expected to parse exactly 3 _SLOT_LABELS entries out of glide.py");
+  assert.deepStrictEqual(SLOT_LABELS, parsed);
+});
