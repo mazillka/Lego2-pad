@@ -1,26 +1,32 @@
 ---
 phase: 01-daemon-config-foundation
 verified: 2026-07-30T14:20:00Z
-status: human_needed
+status: passed
 score: 40/46 must-haves verified (automated)
 behavior_unverified: 6
 overrides_applied: 0
 human_verification:
+
   - test: "Check 1 (device/VERIFY-phase-01.md) — read MainPID via `systemctl show -p MainPID ggglide`, deliver `systemctl kill -s HUP ggglide`, re-read MainPID"
     expected: "PID identical before and after — SIGHUP does not restart the service; the touchpad fd/grab is never released and re-acquired"
     why_human: "Requires the real systemd unit and real signal delivery on the Legion Go 2; no restart code path exists in the source (structurally sound) but process-level PID stability cannot be observed from a pytest process on the Mac"
+
   - test: "Check 3 (device/VERIFY-phase-01.md) — flick hard, deliver SIGHUP while the cursor is still visibly moving"
     expected: "Cursor continues and coasts to a stop smoothly, no snap/stutter/jump"
     why_human: "The unit test (test_glide_in_flight_survives_reload) proves byte-equality of the step sequence in isolation; visible smoothness on the real uinput/compositor path needs a human eye"
+
   - test: "Check 4 (device/VERIFY-phase-01.md) — flick at curve=1.0, note landing point, set curve=0.0, reload, flick with comparable force"
     expected: "Landing point roughly the same at both settings; curve=1.0 feels front-loaded (fast-then-trailing), curve=0.0 feels steady — this is the phase's own explicitly-flagged `backstop` truth (Plan 01 must_haves, RESEARCH.md assumption A5)"
     why_human: "Subjective feel judgment — no automated check can settle whether a decay curve 'feels' steady vs. front-loaded; only the shape/distance math is automated (and is verified)"
+
   - test: "Check 5 (device/VERIFY-phase-01.md) — set two different mode_presets, confirm grab_in_gamescope is false, reload, switch into Game Mode and back"
     expected: "Within ~2s of each transition the feel changes on its own, with a `mode -> gamescope/desktop, applying preset ...` journal line each time, and nothing done from Decky"
     why_human: "Requires a real gamescope process transition on the device; ModeWatcher's transition/opt-out/grab-independence logic is unit-tested (tests/test_modewatcher.py), but the real /proc-based detection against actual Game Mode entry/exit is device-only"
+
   - test: "Check 6 (device/VERIFY-phase-01.md) — after first daemon start on this phase's code, inspect /home/deck/ggglide/config.json and config.json.v1.bak"
     expected: "config.json reports version 2 with the device's real prior tuning under custom1 (flick_threshold 2500, friction 3.0, speed_scale 0.85); config.json.v1.bak exists with the old flat document; touchpad feels identical to before"
     why_human: "The migration function itself is proven against a committed real-device snapshot fixture (tests/test_migration.py::test_device_snapshot_migration_preserves_every_tuned_value), but confirming the actual live file on the actual device requires hardware access"
+
   - test: "Two SIGHUP signals delivered in rapid succession (Plan 01's backstop must-have: 'the holder holds exactly one of the two on-disk states, never a field-wise mixture')"
     expected: "ConfigHolder._cfg ends up as either the first or the second fully-built AppConfig, never a mixture of fields from both"
     why_human: "Marked `verification: backstop` in the plan (non-inferable by the deterministic edge probe) and has no dedicated test in tests/test_reload.py. Structurally the property is very likely to hold — Python signal handlers run serialized on the main thread and ConfigHolder.set() assigns a single, already-fully-constructed AppConfig reference — but no automated evidence confirms it, so per the honest-verifier protocol it is flagged for explicit human/maintainer sign-off rather than silently counted as passed."

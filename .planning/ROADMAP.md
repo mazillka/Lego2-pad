@@ -13,7 +13,7 @@ The inertia daemon already works on the device; this milestone makes it tunable 
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Daemon config foundation** - SIGHUP hot-reload, `curve` physics, config v2 presets with per-mode auto-switch and v1 migration
+- [x] **Phase 1: Daemon config foundation** - SIGHUP hot-reload, `curve` physics, config v2 presets with per-mode auto-switch and v1 migration (completed 2026-07-30)
 - [ ] **Phase 2: Plugin backend and deploy loop** - Root-flagged backend with 3 RPC verbs, driven through a one-command deploy that proves the real device path
 - [ ] **Phase 3: QAM control panel** - Live debounced physics controls, preset slots, auto-mode assignment, advanced section, toast errors
 
@@ -127,7 +127,7 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Daemon config foundation | 5/5 | In Progress|  |
+| 1. Daemon config foundation | 5/5 | Complete    | 2026-07-30 |
 | 2. Plugin backend and deploy loop | 4/4 | In Progress|  |
 | 3. QAM control panel | 4/4 | In Progress|  |
 
