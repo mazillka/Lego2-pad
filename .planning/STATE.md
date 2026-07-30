@@ -2,18 +2,18 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 4
-current_phase_name: Distribution
-status: ready_to_plan
-stopped_at: Phase 4 context gathered
-last_updated: "2026-07-30T20:08:07.983Z"
+current_phase: 04
+current_phase_name: distribution
+status: executing
+stopped_at: Completed 04-01-PLAN.md
+last_updated: "2026-07-30T21:13:32.398Z"
 last_activity: 2026-07-30
-last_activity_desc: Added Phase 4 (Distribution); renamed project to FrickPad and migrated device
+last_activity_desc: Phase 04 execution started
 progress:
   total_phases: 4
   completed_phases: 3
-  total_plans: 13
-  completed_plans: 13
+  total_plans: 18
+  completed_plans: 14
   percent: 75
 ---
 
@@ -24,16 +24,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-30)
 
 **Core value:** A touchpad flick feels predictable and repeatable — inertia physics works in desktop and Game Mode and is tunable from the device itself, no SSH.
-**Current focus:** Phase 03 — QAM control panel
+**Current focus:** Phase 04 — distribution
 
 ## Current Position
 
-Phase: 4 of 4 — Distribution (not planned yet)
-Plan: Not started
-Status: Phases 1-3 complete & device-verified; Phase 4 added before milestone close
-Last activity: 2026-07-30 — Added Phase 4 (Distribution); renamed project to FrickPad and migrated device
+Phase: 04 (distribution) — EXECUTING
+Plan: 2 of 5
+Status: Ready to execute
+Last activity: 2026-07-30 — Phase 04 execution started
 
-Progress: [███████░░░] 75%
+Progress: [████████░░] 78%
 
 ## Performance Metrics
 
@@ -73,6 +73,7 @@ Progress: [███████░░░] 75%
 | Phase 03 P03 | 15min | 2 tasks | 3 files |
 | Phase 03 P04 | 8min | 2 tasks | 2 files |
 | Phase 01 P05 | 18min | 3 tasks | 3 files |
+| Phase 04 P01 | 35min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -115,6 +116,10 @@ Recent decisions affecting current work:
 - [Phase ?]: 03-04: String Inventory sweep run against both index.tsx and panel-helpers.ts since the 'None' mode-dropdown label lives in the shared modeOptions() builder, not textually in index.tsx
 - [Phase ?]: 03-04: Used git ref 1c5084f (last Phase 2 commit) rather than HEAD~4 for the phase-wide drift checks, since Phase 3 accumulated 16 commits
 - [Phase ?]: 01-05: gap G-01-5 closed -- _apply_target_perms helper duplicated deliberately (D-15) in src/ggglide/glide.py and plugin/main.py, preserving existing file mode/uid/gid across atomic replace and deriving new-file ownership from the parent directory, guarded by a parametrized parity test
+- [Phase ?]: 04-01: config.default.json synthesizes a fresh v2 document rather than shipping device/config.legion-go-2.json verbatim -- avoids migration-on-first-boot and the pre-fix Migrated label
+- [Phase ?]: 04-01: _run_command_with_timeout's timeout uses a None-sentinel resolved at call time, not a plain keyword default -- preserves monkeypatch-ability of module-level SUBPROCESS_TIMEOUT
+- [Phase ?]: 04-01: get_state.installed is filesystem presence of daemon_dir(), never systemctl LoadState -- the only signal separating never-installed from installed-but-stopped
+- [Phase ?]: 04-01: uninstall_daemon treats stop/disable/daemon-reload failures as non-fatal (collected into warnings) so a stale-unit report never blocks the full wipe; deliberately never touches kcminputrc_path() or the InputPlumber config (D-51)
 
 ### Pending Todos
 
@@ -153,6 +158,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T20:08:07.973Z
-Stopped at: Phase 4 context gathered
-Resume file: .planning/phases/04-distribution/04-CONTEXT.md
+Last session: 2026-07-30T21:13:32.391Z
+Stopped at: Completed 04-01-PLAN.md
+Resume file: None
