@@ -1,50 +1,64 @@
 ---
 phase: 03-qam-control-panel
 verified: 2026-07-30T18:30:00Z
-status: human_needed
+status: passed
 score: 5/5 must-haves verified (mechanism-level); 14 device-only items deferred
 behavior_unverified: 0
 overrides_applied: 0
 human_verification:
+
   - test: "Run device/VERIFY-phase-03.md Check 1 — status row/toggle report real state including across a hand-stop and a reboot"
     expected: "Panel toggle and status row match `systemctl is-active`/`is-enabled` at every step, including immediately after a hand-stop and after reboot"
     why_human: "Requires real systemd state changes and a physical reboot on deck@192.168.50.76 — device unreachable this session"
+
   - test: "Run device/VERIFY-phase-03.md Check 2 — toggle idempotency and rapid-toggle concurrency (FRT-01 edges)"
     expected: "A toggle-to-same-state is harmless; a rapid off-on-off-on burst leaves the panel and daemon agreeing on the final state"
     why_human: "Requires real subprocess/systemctl race timing only observable on hardware"
+
   - test: "Run device/VERIFY-phase-03.md Check 3 — single settle, single write for one slider and for four sliders moved inside one 300ms window"
     expected: "Exactly one reload line in the daemon log per settle, even when four sliders are nudged within the window"
     why_human: "Debounce coalescing is proven on synthetic timers on the Mac; the real save_config→daemon reload round trip needs the live daemon log"
+
   - test: "Run device/VERIFY-phase-03.md Check 4 — boundary and precision at every field's BOUNDS endpoints"
     expected: "Both inclusive endpoints of every slider are reachable and accepted; the saved number equals the displayed number"
     why_human: "Requires the real daemon's SIGHUP-reload acceptance path, not just the panel's own quantizer"
+
   - test: "Run device/VERIFY-phase-03.md Check 5 — re-settling the same values still writes once (FRT-02 idempotency)"
     expected: "Reproducing the last-saved document still issues one save_config, not zero (no silent dedupe) and not more than one"
     why_human: "Only observable against the live daemon log"
+
   - test: "Run device/VERIFY-phase-03.md Check 6 — the flick actually changes on the next flick"
     expected: "A friction/speed/curve/threshold nudge produces a perceptibly different flick shortly after release"
     why_human: "Physical feel of cursor inertia; fundamentally not Mac-testable"
+
   - test: "Run device/VERIFY-phase-03.md Check 7 — QAM close mid-drag (RESEARCH Open Question 1)"
     expected: "Closing the overlay mid-drag still delivers the flush-on-unmount save to the daemon rather than the transport tearing down first"
     why_human: "flushNow() is unit-tested on synthetic timers; whether the RPC promise actually survives the real QAM-close teardown is only observable on-device"
+
   - test: "Run device/VERIFY-phase-03.md Check 8 — gamepad ergonomics (D-pad traversal of wide-range sliders, editableValue keyboard)"
     expected: "D-pad traversal of ~200-step sliders is usable; editableValue opens Steam's on-screen keyboard as expected"
     why_human: "Requires a real gamepad and Steam's injected input/keyboard chrome"
+
   - test: "Run device/VERIFY-phase-03.md Check 9 — preset selection and copy-to-slot, including the flush-and-merge concurrency rule (FRT-03 edges)"
     expected: "A dropdown tap during a slider settle produces ONE reload carrying both changes, not two racing writes; re-selecting the active preset is harmless"
     why_human: "The flush-and-merge path in saveImmediate() is not exercised by an automated React-level test (only its primitives — cancel()/pending() — are unit-tested); the real race is only observable against the live daemon log"
+
   - test: "Run device/VERIFY-phase-03.md Check 10 — immutable preset disables the controls"
     expected: "Selecting `default` disables all seven physics/Advanced controls and shows the hint row; no write is possible into the immutable slot"
     why_human: "Visual/interactive confirmation on the real QAM chrome"
+
   - test: "Run device/VERIFY-phase-03.md Check 11 — mode assignment, the null opt-out, and auto-switching with the overlay closed (FRT-04)"
     expected: "Choosing 'None' persists JSON null; switching desktop↔Game Mode with the QAM closed picks up the assigned preset via the daemon's ModeWatcher"
     why_human: "Requires a real desktop/gamescope mode transition on the device — daemon-side auto-switching is Phase 1 code, exercised end-to-end only here"
+
   - test: "Run device/VERIFY-phase-03.md Check 12 — Advanced block collapse/idempotency/coalescing (FRT-05)"
     expected: "Advanced is collapsed on every fresh QAM open; toggling reveal produces zero RPCs; an Advanced field change coalesces with a pending main-slider settle into one write"
     why_human: "Collapse-on-remount and the shared-timer coalescing are provable in isolation on the Mac; the combined real-QAM-remount + live daemon-log observation is device-only"
+
   - test: "Run device/VERIFY-phase-03.md Check 13 — refused save and error surfacing (FRT-06)"
     expected: "A daemon-rejected value (or hand-corrupted config) toasts the backend's own error string and every control snaps back to the daemon's real values"
     why_human: "Requires triggering a real backend rejection against the live daemon — the panel's toast wiring is code-verified, the daemon's actual refusal path is Phase 1/2 code exercised only here"
+
   - test: "Run device/VERIFY-phase-03.md Check 14 — deploy staleness (DPL-02 carried forward)"
     expected: "A stale bundle is distinguishable from a genuinely broken feature via the version-mismatch row"
     why_human: "Requires an actual rsync deploy round trip against the device"
