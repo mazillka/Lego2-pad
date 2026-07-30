@@ -21,7 +21,8 @@ findings:
   warning: 6
   info: 1
   total: 7
-status: issues_found
+status: fixed
+fixed_at: 2026-07-30T00:00:00Z
 ---
 
 # Phase 01: Code Review Report
@@ -56,6 +57,8 @@ presets_data = dict(presets_raw)
 ```
 and similarly validate each `presets_data.get(slot, {})` is a dict before treating it as one, inside the per-slot loop starting at line 302.
 
+**Outcome:** fixed (commit `eef889f`) — `presets` and each `presets.<slot>` value are now `isinstance(..., dict)`-checked and raise `ValueError` (not `TypeError`) otherwise; regression tests added in `tests/test_config.py`.
+
 ### WR-02: `grab_in_gamescope` is not actually hot-reloadable via SIGHUP, contradicting the module docstring
 
 **File:** `src/ggglide/glide.py:657-669`
@@ -75,6 +78,8 @@ def run(self) -> None:
         ...
 ```
 
+**Outcome:** fixed (commit `7995e41`), option (a) — `GrabWatcher` now takes the `ConfigHolder`, starts unconditionally in `run_daemon` (like `ModeWatcher`), and reads `holder.get().grab_in_gamescope` live on every poll; new `tests/test_grabwatcher.py` covers the reload-flips-the-setting case directly.
+
 ### WR-03: `AppConfig()`'s default `presets` factory violates the invariant `.preset()` relies on
 
 **File:** `src/ggglide/glide.py:216`, `src/ggglide/glide.py:225-230`
@@ -91,6 +96,8 @@ presets: dict = field(default_factory=lambda: {
 })
 ```
 This mirrors the same pattern already used in `AppConfig.load(None)` (lines 247-250) and `load_or_default`'s exception fallback (lines 358-362), so a bare `AppConfig()` behaves identically to the documented no-config-file default instead of being a footgun.
+
+**Outcome:** fixed (commit `cc0521c`) — `presets` field's `default_factory` now points at a new `_default_presets()` helper seeding all three custom slots from `DEFAULT_PRESET`; regression test added.
 
 ### WR-04: `TouchTracker` never resets `_x`/`_y` (or `_slot`) between gestures, leaking stale coordinates into the next touch
 
@@ -117,6 +124,8 @@ if ev.value == 1:
     return CANCEL
 ```
 
+**Outcome:** fixed (commit `622edb7`) — applied exactly as suggested; `tests/test_tracker.py` gained a regression test reproducing the stale-coordinate leak, manually confirmed to fail without the fix.
+
 ### WR-05: `"version": true` is silently treated as v1 due to Python's `bool == int` equality
 
 **File:** `src/ggglide/glide.py:264`
@@ -135,6 +144,8 @@ elif not (isinstance(version_in, int) and not isinstance(version_in, bool)) or v
     raise ValueError(f"unsupported config version: {version_in!r}")
 ```
 (or more simply, reject any non-`int`/bool `version` value up front before the equality checks).
+
+**Outcome:** fixed (commit `50812a3`) — used the simpler "reject bool up front" variant: `isinstance(version_in, bool)` raises `ValueError` before the `== 1`/`!= 2` checks run; regression tests for both `true` and `false` added.
 
 ### WR-06: No type validation for boolean/string config fields — only numeric fields are bounds-checked
 
@@ -158,6 +169,8 @@ _check_bounds(key, value)
 ```
 and the same for `grab_in_gamescope` at top level before line 331.
 
+**Outcome:** fixed (commit `0919004`) — added `_PRESET_BOOL_FIELDS`/`_GLOBAL_BOOL_FIELDS` sets and a `_check_bool` helper, wired into the preset-field loop and the top-level `grab_in_gamescope` read; regression tests cover string/int rejections and the valid-bool pass-through for both fields.
+
 ## Info
 
 ### IN-01: `ConfigHolder.set()` swaps `_cfg` and clears `_mode_preset` in two non-atomic steps
@@ -176,6 +189,8 @@ def set(self, new: AppConfig) -> None:
     self._mode_preset = None
     self._cfg = new
 ```
+
+**Outcome:** fixed (commit `de37056`) — applied exactly as suggested; out-of-scope Info finding fixed opportunistically as a trivially safe two-line reorder alongside the in-scope Warning fixes, no new test needed (pure ordering change, existing 126-test suite stays green).
 
 ---
 
