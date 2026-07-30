@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Build and deploy the ggglide Decky plugin to the device. Usage:
+#   GLIDE_HOST=deck@192.168.1.42 ./deploy-plugin.sh
+#   ./deploy-plugin.sh --dry-run    # build + print remote commands, no device contact
+#   GGGLIDE_LOG_CMD='ssh "$HOST" some-other-command' ./deploy-plugin.sh
+#
+# Beside the existing deploy.sh (daemon sources, untouched) -- this script
+# owns the plugin/ tree only: build on the Mac, rsync a curated file list,
+# restart plugin_loader, then prove the running build is the built one
+# (DEPLOYED vs BUILT) instead of trusting a clean exit code alone.
+set -euo pipefail
+
+HOST="${GLIDE_HOST:-deck@192.168.50.76}"
+
+DRY_RUN=false
+if [ "${1:-}" = "--dry-run" ]; then
+  DRY_RUN=true
+fi
+
+# --- 1. Build -------------------------------------------------------------
+
+cd plugin
+pnpm install
+pnpm run build   # fires the "prebuild" version stamp automatically
+cd ..
+
+if [ ! -f plugin/version.txt ]; then
+  echo "ERROR: plugin/version.txt missing after build -- prebuild stamp step did not run" >&2
+  exit 1
+fi
+VERSION=$(cat plugin/version.txt)
+
+REMOTE_MKDIR="ssh \"$HOST\" mkdir -p homebrew/plugins/ggglide"
+REMOTE_RSYNC="rsync -a --exclude='node_modules' --exclude='.DS_Store' --exclude='.git' plugin/dist plugin/main.py plugin/plugin.json plugin/package.json plugin/version.txt \"$HOST:homebrew/plugins/ggglide/\""
+REMOTE_RESTART="ssh -t \"$HOST\" sudo systemctl restart plugin_loader"
+
+if [ "$DRY_RUN" = true ]; then
+  echo "DRY RUN -- built version: $VERSION"
+  echo "Would run:"
+  echo "  $REMOTE_MKDIR"
+  echo "  $REMOTE_RSYNC"
+  echo "  $REMOTE_RESTART"
+  echo "  (then a staleness check via GGGLIDE_LOG_CMD or the candidate log commands below)"
+  exit 0
+fi
+
+# --- 2. Ensure destination exists ------------------------------------------
+
+ssh "$HOST" mkdir -p homebrew/plugins/ggglide
+
+# --- 3. Sync the curated file list (never the whole plugin/ tree) ---------
+
+if ! rsync -a --exclude='node_modules' --exclude='.DS_Store' --exclude='.git' \
+  plugin/dist plugin/main.py plugin/plugin.json plugin/package.json plugin/version.txt \
+  "$HOST:homebrew/plugins/ggglide/"; then
+  echo "rsync failed -- if this is a permissions error on a root-owned plugins dir, try:" >&2
+  echo "  ssh $HOST 'sudo chown -R deck:deck ~/homebrew/plugins/ggglide'" >&2
+  exit 1
+fi
+
+# --- 4. Restart plugin_loader (never optional, never a manual step) -------
+
+ssh -t "$HOST" sudo systemctl restart plugin_loader
+
+# Let plugin_loader finish starting the plugin before grepping its log.
+sleep 3
+
+# --- 5. Staleness check (D-22) ---------------------------------------------
+#
+# The exact plugin_loader log sink was never confirmed on this loader
+# version (RESEARCH.md A1/A2) -- a single hard-coded guess would make this
+# check report NOT FOUND on every successful deploy and turn a diagnostic
+# into a permanent false alarm. Try, in order: an operator override, then a
+# list of candidate remote commands, taking the first whose stdout contains
+# a version= token.
+
+CANDIDATES=(
+  "ssh \"$HOST\" 'cat ~/homebrew/logs/ggglide/*.log 2>/dev/null'"
+  "ssh \"$HOST\" 'cat ~/homebrew/logs/*.log 2>/dev/null'"
+  "ssh \"$HOST\" 'journalctl --user -u plugin_loader --no-pager -n 300 2>/dev/null'"
+  "ssh \"$HOST\" 'sudo journalctl -u plugin_loader --no-pager -n 300 2>/dev/null'"
+)
+
+DEPLOYED=""
+TRIED=()
+
+if [ -n "${GGGLIDE_LOG_CMD:-}" ]; then
+  TRIED+=("GGGLIDE_LOG_CMD override: $GGGLIDE_LOG_CMD")
+  OUTPUT=$(eval "$GGGLIDE_LOG_CMD" || true)
+  DEPLOYED=$(printf '%s\n' "$OUTPUT" | grep -o 'version=[0-9a-zA-Z.+-]*' | tail -1 | cut -d= -f2 || true)
+fi
+
+if [ -z "$DEPLOYED" ]; then
+  for CMD in "${CANDIDATES[@]}"; do
+    TRIED+=("$CMD")
+    OUTPUT=$(eval "$CMD" || true)
+    CANDIDATE_VERSION=$(printf '%s\n' "$OUTPUT" | grep -o 'version=[0-9a-zA-Z.+-]*' | tail -1 | cut -d= -f2 || true)
+    if [ -n "$CANDIDATE_VERSION" ]; then
+      DEPLOYED="$CANDIDATE_VERSION"
+      break
+    fi
+  done
+fi
+
+echo
+echo "Deployed to $HOST:~/homebrew/plugins/ggglide/"
+echo "Built version:    $VERSION"
+
+if [ -z "$DEPLOYED" ]; then
+  echo "Deployed version: NOT FOUND"
+  echo
+  echo "Could not locate a version= token in any of the candidate log sources tried:"
+  for CMD in "${TRIED[@]}"; do
+    echo "  - $CMD"
+  done
+  echo
+  echo "Set GGGLIDE_LOG_CMD to the real log sink once known, e.g.:"
+  echo "  GGGLIDE_LOG_CMD='ssh $HOST \"journalctl --user -u plugin_loader -n 50\"' ./deploy-plugin.sh"
+  echo "'Not deployed' must never be reported as success -- exiting non-zero."
+  exit 1
+elif [ "$DEPLOYED" = "$VERSION" ]; then
+  echo "Deployed version: $DEPLOYED"
+  echo "DEPLOYED == BUILT ($VERSION)"
+  exit 0
+else
+  echo "Deployed version: $DEPLOYED"
+  echo "STALE: BUILT=$VERSION but DEPLOYED=$DEPLOYED -- plugin_loader may not have reloaded"
+  exit 1
+fi
