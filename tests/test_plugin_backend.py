@@ -285,3 +285,182 @@ def test_toggle_service_overlapping_calls_do_not_interleave(monkeypatch):
         (plugin.SYSTEMCTL, "stop", plugin.UNIT),
         (plugin.SYSTEMCTL, "disable", plugin.UNIT),
     ]
+
+
+# --- validate_structural ---
+
+
+def _example_config() -> dict:
+    return json.loads(EXAMPLE_CONFIG_PATH.read_text())
+
+
+def test_validate_structural_accepts_example_config():
+    assert plugin.validate_structural(_example_config()) is None
+
+
+@pytest.mark.parametrize("bad_doc", [
+    {},
+    {"version": 1, "active_preset": "custom1"},
+    {"version": True, "active_preset": "custom1"},
+])
+def test_validate_structural_rejects_bad_version_naming_the_field(bad_doc):
+    msg = plugin.validate_structural(bad_doc)
+    assert msg
+    assert "version" in msg
+
+
+def test_validate_structural_rejects_unknown_active_preset_naming_it():
+    data = _example_config()
+    data["active_preset"] = "not-a-real-preset"
+    msg = plugin.validate_structural(data)
+    assert msg
+    assert "not-a-real-preset" in msg
+
+
+def test_validate_structural_rejects_unknown_preset_slot_naming_it():
+    data = _example_config()
+    data["presets"]["bogus"] = {"label": "Bogus"}
+    msg = plugin.validate_structural(data)
+    assert msg
+    assert "bogus" in msg
+
+
+def test_validate_structural_rejects_unknown_mode_preset_value_naming_it():
+    data = _example_config()
+    data["mode_presets"]["desktop"] = "not-a-real-preset"
+    msg = plugin.validate_structural(data)
+    assert msg
+    assert "not-a-real-preset" in msg
+
+
+def test_validate_structural_accepts_null_mode_presets():
+    data = _example_config()
+    data["mode_presets"] = {"desktop": None, "gamescope": None}
+    assert plugin.validate_structural(data) is None
+
+
+def test_validate_structural_accepts_friction_far_outside_daemon_range():
+    # Proves the plugin does not duplicate the daemon's range enforcement:
+    # a value the daemon would reject on reload still passes here.
+    data = _example_config()
+    data["presets"]["custom1"]["friction"] = 999999.0
+    assert plugin.validate_structural(data) is None
+
+
+# --- default_preset_violation ---
+
+
+def test_default_preset_violation_none_when_absent():
+    data = _example_config()
+    assert "default" not in data.get("presets", {})
+    assert plugin.default_preset_violation(data) is None
+
+
+def test_default_preset_violation_none_when_matches_canonical_field_for_field():
+    data = _example_config()
+    data["presets"]["default"] = dict(plugin.DEFAULT_PRESET)
+    assert plugin.default_preset_violation(data) is None
+
+
+def test_default_preset_violation_message_when_a_field_differs():
+    data = _example_config()
+    tampered = dict(plugin.DEFAULT_PRESET)
+    tampered["friction"] = 1.0
+    data["presets"]["default"] = tampered
+    msg = plugin.default_preset_violation(data)
+    assert msg
+    assert "default" in msg
+
+
+# --- atomic_write_json ---
+
+
+def test_atomic_write_json_round_trips_through_json_load(tmp_path):
+    target = tmp_path / "config.json"
+    data = _example_config()
+    plugin.atomic_write_json(str(target), data)
+    assert json.loads(target.read_text()) == data
+
+
+def test_atomic_write_json_leaves_no_leftover_temp_file(tmp_path):
+    target = tmp_path / "config.json"
+    plugin.atomic_write_json(str(target), _example_config())
+    leftovers = [p for p in tmp_path.iterdir() if p.name.startswith(".ggglide-plugin-")]
+    assert leftovers == []
+
+
+def test_atomic_write_json_failure_leaves_target_byte_unchanged_and_no_temp(tmp_path):
+    target = tmp_path / "config.json"
+    original = b'{"untouched": true}'
+    target.write_bytes(original)
+    with pytest.raises(TypeError):
+        # A set is not JSON-serializable -- json.dump fails partway
+        # through, after the temp file already exists.
+        plugin.atomic_write_json(str(target), {"bad": {1, 2, 3}})
+    assert target.read_bytes() == original
+    leftovers = [p for p in tmp_path.iterdir() if p.name.startswith(".ggglide-plugin-")]
+    assert leftovers == []
+
+
+def test_atomic_write_json_output_loads_through_daemon_appconfig(tmp_path):
+    target = tmp_path / "config.json"
+    data = _example_config()
+    plugin.atomic_write_json(str(target), data)
+    loaded = daemon.AppConfig.load(str(target))
+    assert loaded.active_preset == data["active_preset"]
+    assert loaded.presets["custom1"].friction == data["presets"]["custom1"]["friction"]
+
+
+# --- save_config ---
+
+
+def test_save_config_invalid_document_writes_nothing_and_issues_no_command(tmp_path, monkeypatch):
+    target = tmp_path / "config.json"
+    target.write_text('{"untouched": true}')
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(target)
+        return await p.save_config({"version": 1})
+
+    result = asyncio.run(run())
+    assert result["ok"] is False
+    assert result["error"]
+    assert target.read_text() == '{"untouched": true}'
+    assert fake.calls == []
+
+
+def test_save_config_valid_document_writes_file_and_signals_reload(tmp_path, monkeypatch):
+    target = tmp_path / "config.json"
+    data = _example_config()
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(target)
+        return await p.save_config(data)
+
+    result = asyncio.run(run())
+    assert result == {"ok": True}
+    assert json.loads(target.read_text()) == data
+    assert fake.calls == [(plugin.SYSTEMCTL, "kill", "-s", "HUP", plugin.UNIT)]
+
+
+def test_save_config_reload_command_failure_returns_error_but_file_stays_written(tmp_path, monkeypatch):
+    target = tmp_path / "config.json"
+    data = _example_config()
+    fake = _RecordingRunner(results=[(1, "", "kill failed")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(target)
+        return await p.save_config(data)
+
+    result = asyncio.run(run())
+    assert result["ok"] is False
+    assert result["error"]
+    assert json.loads(target.read_text()) == data
