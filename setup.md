@@ -89,3 +89,15 @@ System Settings → Mouse & Touchpad → Mouse → выбрать устройс
 - **Геометрия тачпада**: ABS 0..1024 по обеим осям, resolution 36 юнит/мм
   (~28 мм). Подобранный конфиг — `device/config.legion-go-2.json`
   (порог 2500 юнит/с, трение 3.0, speed_scale 0.85).
+
+## 9. Инпут-лаг и вибрация тачпада (найдено 2026-07-30)
+
+- Тачпад репортит ~250 Гц (p50 4.0 мс, p95 4.5 мс) — железо лага не вносит.
+- Физическому тачпаду нужен flat-профиль (адаптивный «зажимает» старт):
+  `kwriteconfig6 --file kcminputrc --group Libinput --group 6127 --group 25067
+  --group "  Legion Controller  Touchpad" --key PointerAccelerationProfile 1`
+- **Вибрация при касании и заметная доля лага — Steam Input**: в десктопе
+  Steam обрабатывает контроллер своим Desktop Layout (с тачпад-хаптикой).
+  Лечение: Steam → Settings → Controller → Desktop Layout → Edit → убрать
+  привязки тачпада (или пустой шаблон). Выход из Steam даёт тот же эффект.
+  Game Mode не затрагивается.
