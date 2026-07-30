@@ -65,3 +65,27 @@ System Settings → Mouse & Touchpad → Mouse → выбрать устройс
 - Флики срабатывают слишком легко/тяжело → `flick_threshold` (юниты тачпада/с).
 - Курсор летит слишком далеко/близко → `friction` (больше = короче пробег).
 - Слишком быстро/медленно летит → `speed_scale`.
+
+## 8. Итоги живой настройки Legion Go 2 (2026-07-30)
+
+Всё ниже уже применено на устройстве; раздел — чтобы повторить после
+переустановки/обновления SteamOS.
+
+- **Тачпад заблокирован InputPlumber'ом намеренно**: в стоковом
+  `50-legion_go_2.yaml` evdev-тачпад стоит с `blocked: true`, данные идут
+  в обход evdev по hidraw. Поэтому «diag показывает GRABBED и ноль событий».
+- **`/etc/inputplumber/devices.d` не замещает** одноимённый файл в
+  `/usr/share` (IP 0.78.0 грузит оба) — править нужно сам стоковый файл:
+  `sudo python3 device/patch-inputplumber.py` (идемпотентен, бэкап кладёт
+  рядом с собой). После обновления SteamOS перезапустить его же.
+- **Автозапуск демона**: `device/ggglide.service` →
+  `sudo cp device/ggglide.service /etc/systemd/system/ &&
+  sudo systemctl enable --now ggglide` (юнит в /etc переживает обновления).
+- **Flat-профиль без GUI**: `kwriteconfig6 --file kcminputrc --group Libinput
+  --group 26471 --group 26471 --group "ggglide virtual mouse"
+  --key PointerAccelerationProfile 1`, затем
+  `qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure` (26471 = 0x6767,
+  vendor/product нашей виртуальной мыши).
+- **Геометрия тачпада**: ABS 0..1024 по обеим осям, resolution 36 юнит/мм
+  (~28 мм). Подобранный конфиг — `device/config.legion-go-2.json`
+  (порог 2500 юнит/с, трение 3.0, speed_scale 0.85).

@@ -1,0 +1,13 @@
+[Unit]
+Description=ggglide touchpad inertia daemon
+After=multi-user.target inputplumber.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m ggglide.glide --config /home/deck/ggglide/config.json
+WorkingDirectory=/home/deck/ggglide
+Environment=PYTHONPATH=/home/deck/ggglide
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

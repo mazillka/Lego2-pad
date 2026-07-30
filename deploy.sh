@@ -8,7 +8,7 @@ HOST="${GLIDE_HOST:-deck@steamdeck.local}"
 # Note: no --delete, so files renamed/removed on the mac will linger on the device.
 rsync -av \
   --exclude='__pycache__' --exclude='.DS_Store' \
-  src/ config.example.json setup.md \
+  src/ device config.example.json setup.md \
   "$HOST:ggglide/"
 
 echo
