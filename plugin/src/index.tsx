@@ -24,6 +24,7 @@ type Result = { ok: boolean; error?: string };
 // mismatch surfaces only as a runtime error on the device.
 const getState = callable<[], State>("get_state");
 const toggleService = callable<[on: boolean], Result>("toggle_service");
+const saveConfig = callable<[config: Record<string, unknown>], Result>("save_config");
 
 function Content() {
   const [state, setState] = useState<State | null>(null);
@@ -47,6 +48,20 @@ function Content() {
     // Never set the displayed value from the requested value -- always
     // re-read real state, so a failed toggle visibly snaps back instead
     // of lying (BCK-02).
+    await refresh();
+  }
+
+  async function onSaveConfig() {
+    if (!state?.config) {
+      return;
+    }
+    // Sends the whole document straight back unchanged -- the point of
+    // this smoke control is proving D-17's whole-document round trip
+    // works before Phase 3 puts real sliders on it.
+    const result = await saveConfig(state.config);
+    if (!result.ok) {
+      toaster.toast({ title: "ggglide", body: result.error ?? "save failed" });
+    }
     await refresh();
   }
 
@@ -74,6 +89,11 @@ function Content() {
           checked={state?.service?.active ?? false}
           onChange={onToggleService}
         />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={onSaveConfig} disabled={!state?.config}>
+          Save config (smoke test)
+        </ButtonItem>
       </PanelSectionRow>
     </PanelSection>
   );
