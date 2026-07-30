@@ -1,7 +1,7 @@
 """Diagnostics CLI.
 
-  sudo python3 -m ggglide.diag                          # list devices, IP status
-  sudo python3 -m ggglide.diag --record /dev/input/eventN --out swipe.bin --seconds 10
+  sudo python3 -m frickpad.diag                          # list devices, IP status
+  sudo python3 -m frickpad.diag --record /dev/input/eventN --out swipe.bin --seconds 10
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from ggglide import evdev
+from frickpad import evdev
 
 
 def inputplumber_status() -> str:
@@ -67,7 +67,7 @@ def cmd_record(path: str, out: str, seconds: float) -> None:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="ggglide diagnostics")
+    p = argparse.ArgumentParser(description="frickpad diagnostics")
     p.add_argument("--record", metavar="DEVICE", help="record raw events from DEVICE")
     p.add_argument("--out", default="events.bin", help="output file for --record")
     p.add_argument("--seconds", type=float, default=10.0)

@@ -7,7 +7,7 @@ import os
 import struct
 import time
 
-from ggglide import evdev
+from frickpad import evdev
 
 UINPUT_MAX_NAME_SIZE = 80
 UI_DEV_CREATE = evdev.ioc(0, "U", 1, 0)
@@ -31,7 +31,7 @@ def pack_uinput_setup(name: str) -> bytes:
 
 
 class VirtualMouse:
-    def __init__(self, name: str = "ggglide virtual mouse"):
+    def __init__(self, name: str = "frickpad virtual mouse"):
         self._fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
         try:
             fcntl.ioctl(self._fd, UI_SET_EVBIT, evdev.EV_REL)

@@ -1,4 +1,4 @@
-"""ggglide Decky plugin backend: thin remote for the ggglide systemd daemon.
+"""frickpad Decky plugin backend: thin remote for the frickpad systemd daemon.
 
 Exposes exactly 3 RPC verbs to the frontend over decky-loader's WS RPC
 transport:
@@ -6,7 +6,7 @@ transport:
   get_state()             -- read-only, lock-free: real systemd status +
                               the current config.json document + the
                               build's stamped version string, in one call.
-  toggle_service(on)       -- start+enable / stop+disable ggglide.service.
+  toggle_service(on)       -- start+enable / stop+disable frickpad.service.
   save_config(config)      -- atomic write of the full v2 config document,
                               then SIGHUP so the daemon reloads it.
 
@@ -36,7 +36,7 @@ try:
 except ImportError:  # pragma: no cover -- absent when running under pytest on the Mac
     decky = None
 
-log = logging.getLogger("ggglide-plugin")
+log = logging.getLogger("frickpad-plugin")
 
 
 def _log_info(msg: str) -> None:
@@ -63,22 +63,22 @@ def _log_debug(msg: str, *args) -> None:
 # --- Module constants -------------------------------------------------
 
 SYSTEMCTL = "/usr/bin/systemctl"
-UNIT = "ggglide"
+UNIT = "frickpad"
 SANITIZED_ENV = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C"}
 SUBPROCESS_TIMEOUT = 5.0
 
-CONFIG_PATH_ENV = "GGGLIDE_CONFIG_PATH"
-DEFAULT_CONFIG_PATH = "/home/deck/ggglide/config.json"  # D-25
+CONFIG_PATH_ENV = "FRICKPAD_CONFIG_PATH"
+DEFAULT_CONFIG_PATH = "/home/deck/frickpad/config.json"  # D-25
 
 VERSION_FILENAME = "version.txt"
 
-# Fixed, stable preset ids -- mirrors src/ggglide/glide.py's PRESET_IDS
+# Fixed, stable preset ids -- mirrors src/frickpad/glide.py's PRESET_IDS
 # exactly (D-26's sync test keeps the two copies honest). Duplicated as
 # data, not imported: the plugin ships as a separate directory tree on
 # the device and cannot import the daemon package.
 PRESET_IDS = ("default", "custom1", "custom2", "custom3")
 
-# Mirrors src/ggglide/glide.py's DEFAULT_PRESET module constant field by
+# Mirrors src/frickpad/glide.py's DEFAULT_PRESET module constant field by
 # field. Kept in sync by tests/test_plugin_backend.py's
 # test_plugin_constants_match_daemon_constants.
 DEFAULT_PRESET = {
@@ -100,7 +100,7 @@ CUSTOM_PRESET_IDS = ("custom1", "custom2", "custom3")
 # benign informational log line on save_config (mirroring the daemon's
 # own lenient "unknown key ignored" logging) -- NEVER to reject a
 # document. Rejecting an unrecognized top-level key here would make the
-# plugin stricter than ggglide.glide.AppConfig.load, which drops one with
+# plugin stricter than frickpad.glide.AppConfig.load, which drops one with
 # a log line rather than failing the load.
 KNOWN_TOP_LEVEL_KEYS = (
     "version", "active_preset", "mode_presets", "presets",
@@ -168,7 +168,7 @@ def _apply_target_perms(tmp: str, target: str) -> None:
     ownership `target` will be expected to have once `os.replace(tmp,
     target)` lands -- applied BEFORE the replace so the file is never
     observable through its final path with the wrong owner or mode
-    (gap G-01-5). Mirrors ggglide.glide._apply_target_perms (D-15):
+    (gap G-01-5). Mirrors frickpad.glide._apply_target_perms (D-15):
     same signature, same branch structure, same tolerance of a failing
     chown -- the two cannot share a module since the daemon and the
     Decky plugin are separately deployed trees.
@@ -205,7 +205,7 @@ def _apply_target_perms(tmp: str, target: str) -> None:
 
 def atomic_write_json(path: str, data: dict) -> None:
     """Same-directory tempfile.mkstemp + os.replace, mirroring
-    migrate_v1_to_v2's _atomic_write helper in src/ggglide/glide.py
+    migrate_v1_to_v2's _atomic_write helper in src/frickpad/glide.py
     (D-15). The same-directory placement is load-bearing: os.replace is
     only atomic within one filesystem, so a temp file in the system temp
     dir would silently drop the guarantee. On any exception the temp file
@@ -225,7 +225,7 @@ def atomic_write_json(path: str, data: dict) -> None:
     chown failure (e.g. running unprivileged, as in the test suite) is
     swallowed -- best-effort only, never fatal to the write itself."""
     directory = os.path.dirname(os.path.abspath(path)) or "."
-    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".ggglide-plugin-")
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".frickpad-plugin-")
     try:
         with os.fdopen(fd, "w") as f:
             json.dump(data, f, indent=2)
@@ -242,7 +242,7 @@ def atomic_write_json(path: str, data: dict) -> None:
 def validate_structural(config) -> str | None:
     """Structural-only check (D-16): shape and known-id membership,
     never numeric ranges. Returns None when acceptable, else a human-
-    readable sentence naming the problem. ggglide.glide.AppConfig.load
+    readable sentence naming the problem. frickpad.glide.AppConfig.load
     stays the single authority on whether a *value* is acceptable -- this
     function must never refuse a document the daemon would take, and
     never duplicates the daemon's numeric range table."""
@@ -337,7 +337,7 @@ async def run_command(*argv: str, timeout: float = SUBPROCESS_TIMEOUT) -> tuple[
 
 
 async def get_service_status() -> dict:
-    """Query systemd for ggglide's real state via one machine-readable
+    """Query systemd for frickpad's real state via one machine-readable
     `systemctl show -p ...` call (D-12) and translate it through
     parse_show_output + service_state_from_props."""
     rc, out, err = await run_command(
@@ -386,13 +386,13 @@ class Plugin:
         self._version = read_version(plugin_dir)
         # Single-line, no interior newline -- deploy-plugin.sh's staleness
         # grep depends on this exact shape (D-20/D-22).
-        _log_info(f"ggglide plugin backend starting, version={self._version}")
-        # Deliberately does NOT touch ggglide.service in any way here --
+        _log_info(f"frickpad plugin backend starting, version={self._version}")
+        # Deliberately does NOT touch frickpad.service in any way here --
         # no start, no enable, no restart. The daemon's uptime must never
         # be coupled to Decky's lifecycle.
 
     async def _unload(self) -> None:
-        _log_info("ggglide plugin backend unloading")
+        _log_info("frickpad plugin backend unloading")
 
     async def get_state(self) -> dict:
         """D-11: everything in one round-trip, read fresh every call --

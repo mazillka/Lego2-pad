@@ -5,8 +5,8 @@ import math
 from collections import deque
 from dataclasses import dataclass
 
-from ggglide import evdev
-from ggglide.physics import flick_velocity
+from frickpad import evdev
+from frickpad.physics import flick_velocity
 
 CANCEL = "cancel"
 BUFFER_SECONDS = 0.1

@@ -1,6 +1,6 @@
-"""ggglide daemon: touchpad flick -> cursor inertia.
+"""frickpad daemon: touchpad flick -> cursor inertia.
 
-  sudo python3 -m ggglide.glide [--config config.json]
+  sudo python3 -m frickpad.glide [--config config.json]
 
 Reader thread parses the touchpad stream through TouchTracker; Glider
 thread plays glide_steps() into a uinput virtual mouse. Device loss
@@ -23,13 +23,13 @@ import threading
 import time
 from dataclasses import dataclass, field, fields, replace
 
-from ggglide import evdev
-from ggglide.gamescope import gamescope_running
-from ggglide.physics import glide_steps
-from ggglide.tracker import CANCEL, Flick, Tap, TouchTracker
-from ggglide.uinput import VirtualMouse
+from frickpad import evdev
+from frickpad.gamescope import gamescope_running
+from frickpad.physics import glide_steps
+from frickpad.tracker import CANCEL, Flick, Tap, TouchTracker
+from frickpad.uinput import VirtualMouse
 
-log = logging.getLogger("ggglide")
+log = logging.getLogger("frickpad")
 
 
 @dataclass(frozen=True)
@@ -180,7 +180,7 @@ def migrate_v1_to_v2(data: dict, path: str) -> dict:
         # Same-directory temp file: os.replace is only atomic within a
         # filesystem, so a temp file elsewhere (e.g. the system temp
         # dir) would silently lose the atomicity guarantee.
-        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".ggglide-migrate-")
+        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".frickpad-migrate-")
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(raw)
@@ -426,7 +426,7 @@ class AppConfig:
 
         D-08 describes only the reload case, where a prior in-memory
         config exists to keep. First startup has no such fallback -- and
-        ggglide.service runs with Restart=on-failure/RestartSec=2, so
+        frickpad.service runs with Restart=on-failure/RestartSec=2, so
         raising here would crash-restart-loop the daemon (eventually
         halted by systemd's start limit) over a bad config file, leaving
         the touchpad with no inertia and no obvious cause. Starting on
@@ -804,7 +804,7 @@ def run_daemon(holder: ConfigHolder) -> int:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="ggglide: touchpad cursor inertia daemon")
+    p = argparse.ArgumentParser(description="frickpad: touchpad cursor inertia daemon")
     p.add_argument("--config", help="path to JSON config")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO,

@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-import ggglide.glide as g
-from ggglide.glide import AppConfig, DEFAULT_PRESET, migrate_v1_to_v2
+import frickpad.glide as g
+from frickpad.glide import AppConfig, DEFAULT_PRESET, migrate_v1_to_v2
 
 DEVICE_CONFIG_PATH = (Path(__file__).resolve().parent.parent
                       / "device" / "config.legion-go-2.json")

@@ -1,6 +1,6 @@
-from ggglide import evdev
-from ggglide.glide import AppConfig, Preset, _rebuild_tracker
-from ggglide.tracker import CANCEL, Flick, TouchTracker
+from frickpad import evdev
+from frickpad.glide import AppConfig, Preset, _rebuild_tracker
+from frickpad.tracker import CANCEL, Flick, TouchTracker
 
 
 def ev(ts, type_, code, value):
@@ -96,7 +96,7 @@ def tap(tracker, t0=10.0, duration=0.1, x=500, y=500, wiggle=0):
 
 
 def test_quick_still_touch_is_tap():
-    from ggglide.tracker import Tap
+    from frickpad.tracker import Tap
     result = tap(TouchTracker(flick_threshold=500.0), duration=0.1)
     assert isinstance(result, Tap)
 
@@ -121,7 +121,7 @@ def test_stale_coordinates_from_prior_gesture_do_not_leak_into_next_first_sample
     ABS_MT_POSITION_X/Y update would seed _first_sample from the *previous*
     gesture's leftover position, inflating displacement and turning a
     legitimate stationary tap into a dropped (non-)click."""
-    from ggglide.tracker import Tap
+    from frickpad.tracker import Tap
     tracker = TouchTracker(flick_threshold=99999.0)
     # First gesture ends at (100, 100), leaving _x/_y at that position.
     tracker.feed(ev(1.0, evdev.EV_KEY, evdev.BTN_TOUCH, 1))
@@ -143,7 +143,7 @@ def test_stale_coordinates_from_prior_gesture_do_not_leak_into_next_first_sample
 
 
 def test_tap_with_no_position_frames():
-    from ggglide.tracker import Tap
+    from frickpad.tracker import Tap
     tracker = TouchTracker(flick_threshold=500.0)
     tracker.feed(ev(10.0, evdev.EV_KEY, evdev.BTN_TOUCH, 1))
     result = tracker.feed(ev(10.05, evdev.EV_KEY, evdev.BTN_TOUCH, 0))

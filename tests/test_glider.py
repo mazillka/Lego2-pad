@@ -4,8 +4,8 @@ import time
 
 import pytest
 
-from ggglide.glide import AppConfig, ConfigHolder, Glider, Preset
-from ggglide.tracker import Flick
+from frickpad.glide import AppConfig, ConfigHolder, Glider, Preset
+from frickpad.tracker import Flick
 
 
 def make_holder(*, friction, tick, stop_speed, max_speed, speed_scale) -> ConfigHolder:

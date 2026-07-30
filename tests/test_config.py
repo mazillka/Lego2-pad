@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-import ggglide.glide as g
-from ggglide.glide import AppConfig, BOUNDS, DEFAULT_PRESET, PRESET_IDS
+import frickpad.glide as g
+from frickpad.glide import AppConfig, BOUNDS, DEFAULT_PRESET, PRESET_IDS
 
 EXAMPLE_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.example.json"
 
@@ -34,7 +34,7 @@ def test_partial_override(tmp_path):
 
 
 def test_no_flat_config_model_remains():
-    import ggglide.glide as g
+    import frickpad.glide as g
     assert not hasattr(g, "Config")
     cfg = AppConfig.load(None)
     assert not hasattr(cfg, "friction")

@@ -3,7 +3,7 @@
 
 Removes the `blocked: true` evdev touchpad entry from the stock
 50-legion_go_2.yaml so the raw touchpad (ABS_MT) is visible to libinput
-and to the ggglide daemon. Idempotent; safe to re-run after a SteamOS
+and to the frickpad daemon. Idempotent; safe to re-run after a SteamOS
 update wipes /usr/share. Requires root. Keeps a one-time backup next to
 this script.
 

@@ -5,7 +5,7 @@ Decky plugin's save_config) must never silently re-own an existing
 deck-owned config.json (or config.json.v1.bak) to root:root 0600, and
 must never leave a freshly-created file owned by the writing process
 instead of the containing directory's owner. This module proves both
-write paths -- `ggglide.glide._apply_target_perms` (Task 1) and
+write paths -- `frickpad.glide._apply_target_perms` (Task 1) and
 `main._apply_target_perms` (Task 2) -- preserve an existing target's
 mode/ownership, derive a new target's ownership from its parent
 directory at 0644, tolerate a chown failure (the unprivileged-Mac
@@ -18,7 +18,7 @@ import stat
 
 import pytest
 
-import ggglide.glide as g
+import frickpad.glide as g
 import main as plugin  # plugin/main.py, importable via pytest.ini's pythonpath
 
 
@@ -26,7 +26,7 @@ def _mode(path) -> int:
     return stat.S_IMODE(os.stat(path).st_mode)
 
 
-# --- Task 1: ggglide.glide._apply_target_perms, unit behaviors ---
+# --- Task 1: frickpad.glide._apply_target_perms, unit behaviors ---
 
 
 def test_apply_target_perms_target_exists_0644_keeps_temp_at_0644(tmp_path):
@@ -284,10 +284,10 @@ def test_plugin_atomic_write_json_chown_permission_error_still_produces_valid_fi
 
 # --- Task 3: parity between the two duplicated implementations ---
 #
-# ggglide.glide._apply_target_perms and main._apply_target_perms are
+# frickpad.glide._apply_target_perms and main._apply_target_perms are
 # deliberate duplicates living in two separately-deployed trees that
-# cannot import each other (the daemon ships as src/ggglide/, the
-# plugin ships to ~/homebrew/plugins/ggglide/). This table drives both
+# cannot import each other (the daemon ships as src/frickpad/, the
+# plugin ships to ~/homebrew/plugins/frickpad/). This table drives both
 # through the same scenarios and asserts identical observable outcomes
 # (resulting mode, os.chown call arguments) -- not source text, which
 # would fail on harmless comment/docstring differences -- so a future
@@ -296,7 +296,7 @@ def test_plugin_atomic_write_json_chown_permission_error_still_produces_valid_fi
 _IMPLS = pytest.mark.parametrize(
     "apply_perms",
     [g._apply_target_perms, plugin._apply_target_perms],
-    ids=["ggglide.glide", "plugin.main"],
+    ids=["frickpad.glide", "plugin.main"],
 )
 
 

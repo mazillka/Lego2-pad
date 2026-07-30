@@ -8,7 +8,7 @@ POLL cadence -- that would be slow and flaky.
 """
 from dataclasses import replace
 
-from ggglide.glide import AppConfig, ConfigHolder, DEFAULT_PRESET, ModeWatcher
+from frickpad.glide import AppConfig, ConfigHolder, DEFAULT_PRESET, ModeWatcher
 
 
 def make_holder(mode_presets, grab_in_gamescope=False, active_preset="custom1"):

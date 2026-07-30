@@ -1,6 +1,6 @@
 import struct
 
-from ggglide import evdev
+from frickpad import evdev
 
 
 def make_raw(ts, type_, code, value):
@@ -56,14 +56,14 @@ def test_decode_bits():
 
 
 def test_pack_uinput_setup_layout():
-    from ggglide.uinput import pack_uinput_setup
+    from frickpad.uinput import pack_uinput_setup
 
-    buf = pack_uinput_setup("ggglide virtual mouse")
+    buf = pack_uinput_setup("frickpad virtual mouse")
     assert len(buf) == 92
     bustype, vendor, product, version = struct.unpack_from("<HHHH", buf, 0)
     assert bustype == 0x03
     name = buf[8:88].split(b"\x00", 1)[0].decode()
-    assert name == "ggglide virtual mouse"
+    assert name == "frickpad virtual mouse"
     assert struct.unpack_from("<I", buf, 88)[0] == 0  # ff_effects_max
 
 

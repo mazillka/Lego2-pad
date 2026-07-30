@@ -7,9 +7,9 @@ import os
 import signal
 import time
 
-from ggglide.glide import AppConfig, ConfigHolder, Glider, install_sighup_reload
-from ggglide.physics import glide_steps
-from ggglide.tracker import Flick
+from frickpad.glide import AppConfig, ConfigHolder, Glider, install_sighup_reload
+from frickpad.physics import glide_steps
+from frickpad.tracker import Flick
 from tests.test_glider import FakeMouse
 
 

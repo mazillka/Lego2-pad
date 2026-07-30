@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import main as plugin  # plugin/main.py, importable via pytest.ini's pythonpath
-import ggglide.glide as daemon
+import frickpad.glide as daemon
 
 EXAMPLE_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.example.json"
 
@@ -258,7 +258,7 @@ def test_toggle_service_second_command_failure_returns_error(monkeypatch):
 
 def test_toggle_service_timeout_result_returns_ok_false_not_raises(monkeypatch):
     async def timeout_runner(*argv, timeout=None):
-        return (-1, "", "command timed out after 5.0s: systemctl start ggglide")
+        return (-1, "", "command timed out after 5.0s: systemctl start frickpad")
 
     monkeypatch.setattr(plugin, "_command_runner", timeout_runner)
 
@@ -386,7 +386,7 @@ def test_atomic_write_json_round_trips_through_json_load(tmp_path):
 def test_atomic_write_json_leaves_no_leftover_temp_file(tmp_path):
     target = tmp_path / "config.json"
     plugin.atomic_write_json(str(target), _example_config())
-    leftovers = [p for p in tmp_path.iterdir() if p.name.startswith(".ggglide-plugin-")]
+    leftovers = [p for p in tmp_path.iterdir() if p.name.startswith(".frickpad-plugin-")]
     assert leftovers == []
 
 
@@ -399,7 +399,7 @@ def test_atomic_write_json_failure_leaves_target_byte_unchanged_and_no_temp(tmp_
         # through, after the temp file already exists.
         plugin.atomic_write_json(str(target), {"bad": {1, 2, 3}})
     assert target.read_bytes() == original
-    leftovers = [p for p in tmp_path.iterdir() if p.name.startswith(".ggglide-plugin-")]
+    leftovers = [p for p in tmp_path.iterdir() if p.name.startswith(".frickpad-plugin-")]
     assert leftovers == []
 
 

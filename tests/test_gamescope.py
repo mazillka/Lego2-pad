@@ -1,4 +1,4 @@
-from ggglide.gamescope import gamescope_running
+from frickpad.gamescope import gamescope_running
 
 
 def make_proc(tmp_path, comms):

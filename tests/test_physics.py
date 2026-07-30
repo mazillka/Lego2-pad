@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from ggglide.physics import MAX_TICKS, flick_velocity, glide_steps
+from frickpad.physics import MAX_TICKS, flick_velocity, glide_steps
 
 
 def linear_samples(vx, vy, n=10, dt=0.005, t0=100.0):
