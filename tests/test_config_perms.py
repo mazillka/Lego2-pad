@@ -197,7 +197,7 @@ def _example_config():
         "mode_presets": {"desktop": None, "gamescope": None},
         "presets": {
             "custom1": {
-                "label": "Migrated", "flick_threshold": 2500, "friction": 3.0,
+                "label": "Custom 1", "flick_threshold": 2500, "friction": 3.0,
                 "speed_scale": 0.85, "stop_speed": 40.0, "max_speed": 4000.0,
                 "curve": 1.0, "tap_click_in_gamescope": True,
             },

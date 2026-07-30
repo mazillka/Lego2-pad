@@ -207,7 +207,10 @@ def migrate_v1_to_v2(data: dict, path: str) -> dict:
     custom1 = {name: data.get(name, getattr(DEFAULT_PRESET, name))
                for name in _V1_PRESET_FIELDS}
     custom1["curve"] = 1.0  # D-07: bit-compatible with the pre-migration decay
-    custom1["label"] = "Migrated"
+    # Positional label, same as every other slot (D-59) -- sourced from
+    # _SLOT_LABELS rather than a second hardcoded copy, so the two can
+    # never drift.
+    custom1["label"] = _SLOT_LABELS["custom1"]
 
     def _default_slot(label: str) -> dict:
         slot = {name: getattr(DEFAULT_PRESET, name) for name in _V1_PRESET_FIELDS}
