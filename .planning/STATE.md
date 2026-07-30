@@ -98,6 +98,12 @@ None yet.
 - Carried tech debt from daemon review: identity-guard in Glider's OSError branch, injection seam for Glider tests, `swipe.bin` fixture.
 - Phase 1: device/VERIFY-phase-01.md's six checks remain open -- require the real Legion Go 2 device (PID stability across SIGHUP, live reload, glide-in-flight survival, curve feel, mode auto-switching, migration fidelity)
 
+## Deferred Verification
+
+| Phase | State | Resume |
+|-------|-------|--------|
+| 1 | verification_deferred_human | /gsd-verify-work 1 |
+
 ## Deferred Items
 
 Items acknowledged and carried forward from previous milestone close:
