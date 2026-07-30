@@ -1,4 +1,5 @@
 from ggglide import evdev
+from ggglide.glide import AppConfig, Preset, _rebuild_tracker
 from ggglide.tracker import CANCEL, Flick, TouchTracker
 
 
@@ -120,3 +121,64 @@ def test_tap_with_no_position_frames():
     tracker.feed(ev(10.0, evdev.EV_KEY, evdev.BTN_TOUCH, 1))
     result = tracker.feed(ev(10.05, evdev.EV_KEY, evdev.BTN_TOUCH, 0))
     assert isinstance(result, Tap)  # touch too light to report position still taps
+
+
+# --- is_touching -------------------------------------------------------
+
+def test_is_touching_false_on_fresh_tracker():
+    assert TouchTracker(flick_threshold=500.0).is_touching is False
+
+
+def test_is_touching_tracks_the_gesture():
+    tracker = TouchTracker(flick_threshold=500.0)
+    tracker.feed(ev(1.0, evdev.EV_KEY, evdev.BTN_TOUCH, 1))
+    assert tracker.is_touching is True
+    tracker.feed(ev(1.1, evdev.EV_KEY, evdev.BTN_TOUCH, 0))
+    assert tracker.is_touching is False
+
+
+# --- _rebuild_tracker (glide.py's idle-gated rebuild decision) ---------
+
+def _snapshot(flick_threshold=500.0, tap_max_duration=0.18, tap_max_distance=30.0):
+    """Build a (cfg, preset) pair shaped like ConfigHolder.snapshot()'s
+    return value, without needing a real config file or holder."""
+    cfg = AppConfig(tap_max_duration=tap_max_duration, tap_max_distance=tap_max_distance)
+    preset = Preset(flick_threshold=flick_threshold)
+    return cfg, preset
+
+
+def test_rebuild_tracker_skipped_while_touching():
+    tracker = TouchTracker(flick_threshold=500.0)
+    tracker.feed(ev(1.0, evdev.EV_KEY, evdev.BTN_TOUCH, 1))
+    result = _rebuild_tracker(tracker, _snapshot(flick_threshold=999.0))
+    assert result is tracker  # gesture in progress -- untouched even though threshold changed
+
+
+def test_rebuild_tracker_performed_once_touch_has_ended():
+    tracker = TouchTracker(flick_threshold=500.0)
+    tracker.feed(ev(1.0, evdev.EV_KEY, evdev.BTN_TOUCH, 1))
+    tracker.feed(ev(1.1, evdev.EV_KEY, evdev.BTN_TOUCH, 0))
+    result = _rebuild_tracker(tracker, _snapshot(flick_threshold=999.0))
+    assert result is not tracker
+    assert result.flick_threshold == 999.0
+
+
+def test_rebuild_tracker_replaces_when_idle_and_threshold_changed():
+    tracker = TouchTracker(flick_threshold=500.0)
+    result = _rebuild_tracker(tracker, _snapshot(flick_threshold=999.0))
+    assert result is not tracker
+    assert result.flick_threshold == 999.0
+
+
+def test_rebuild_tracker_carries_tap_params_from_the_same_snapshot():
+    tracker = TouchTracker(flick_threshold=500.0)
+    result = _rebuild_tracker(
+        tracker, _snapshot(flick_threshold=999.0, tap_max_duration=0.3, tap_max_distance=50.0))
+    assert result.tap_max_duration == 0.3
+    assert result.tap_max_distance == 50.0
+
+
+def test_rebuild_tracker_noop_when_nothing_changed():
+    tracker = TouchTracker(flick_threshold=500.0)
+    result = _rebuild_tracker(tracker, _snapshot(flick_threshold=500.0))
+    assert result is tracker  # unchanged config causes no churn
