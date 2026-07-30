@@ -53,6 +53,13 @@ def _log_error(msg: str) -> None:
         log.error(msg)
 
 
+def _log_debug(msg: str, *args) -> None:
+    if decky is not None:
+        decky.logger.debug(msg % args if args else msg)
+    else:
+        log.debug(msg, *args)
+
+
 # --- Module constants -------------------------------------------------
 
 SYSTEMCTL = "/usr/bin/systemctl"
@@ -190,9 +197,11 @@ def validate_structural(config) -> str | None:
 
     unknown_top = sorted(set(config) - set(KNOWN_TOP_LEVEL_KEYS))
     if unknown_top:
-        log.info("save_config received unrecognized top-level key(s) %r -- "
-                  "passed through unchanged; the daemon drops these the "
-                  "same way on its own reload", unknown_top)
+        _log_info(
+            "save_config received unrecognized top-level key(s) %r -- "
+            "passed through unchanged; the daemon drops these the "
+            "same way on its own reload" % (unknown_top,)
+        )
 
     version = config.get("version")
     # bool is a subclass of int (True == 1) -- reject it explicitly before
@@ -287,7 +296,7 @@ async def get_service_status() -> dict:
             "error": err.strip() or "systemctl show failed",
         }
     props = parse_show_output(out)
-    log.debug("systemctl show %s -> %r", UNIT, props)
+    _log_debug("systemctl show %s -> %r", UNIT, props)
     return service_state_from_props(props)
 
 
