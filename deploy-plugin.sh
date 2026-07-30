@@ -30,6 +30,11 @@ if [ ! -f plugin/version.txt ]; then
 fi
 VERSION=$(cat plugin/version.txt)
 
+# Regenerate the vendored daemon payload so the dev rsync deploy carries it
+# too -- without this the Install button on an rsync-deployed plugin would
+# have nothing to copy.
+./build-payload.sh
+
 # Built once as arrays -- the single source of truth for both the
 # --dry-run preview below and the real invocations in steps 2-4. Two
 # independent copies of the same three commands previously drifted
@@ -37,7 +42,7 @@ VERSION=$(cat plugin/version.txt)
 # array in both places makes that impossible.
 MKDIR_ARGS=(ssh "$HOST" mkdir -p homebrew/plugins/frickpad)
 RSYNC_ARGS=(rsync -a --exclude=node_modules --exclude=.DS_Store --exclude=.git
-  plugin/dist plugin/main.py plugin/plugin.json plugin/package.json plugin/version.txt
+  plugin/dist plugin/main.py plugin/plugin.json plugin/package.json plugin/version.txt plugin/defaults
   "$HOST:homebrew/plugins/frickpad/")
 RESTART_ARGS=(ssh -t "$HOST" sudo systemctl restart plugin_loader)
 
