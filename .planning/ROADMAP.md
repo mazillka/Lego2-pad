@@ -96,7 +96,7 @@ Plans:
   4. User assigns which preset desktop and Game Mode each use, and switching modes then picks up the assigned preset.
   5. Advanced settings (stop_speed, max_speed, tap-click) stay collapsed until asked for and apply the same way; anything the backend refuses appears as a toast instead of failing silently.
 
-**Plans**: 3/4 plans executed
+**Plans**: 4/4 plans executed
 **UI hint**: yes
 
 Plans:
@@ -114,7 +114,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 03-04-PLAN.md — On-device checklist, String Inventory conformance sweep, coverage declaration
+- [x] 03-04-PLAN.md — On-device checklist, String Inventory conformance sweep, coverage declaration
 
 ## Progress
 
@@ -125,7 +125,7 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Daemon config foundation | 4/4 | In Progress|  |
 | 2. Plugin backend and deploy loop | 4/4 | In Progress|  |
-| 3. QAM control panel | 3/4 | In Progress|  |
+| 3. QAM control panel | 4/4 | In Progress|  |
 
 ## Requirement Coverage
 
