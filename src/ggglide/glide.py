@@ -96,6 +96,18 @@ BOUNDS: dict[str, tuple[float, float]] = {
 
 _PRESET_FIELD_NAMES = {f.name for f in fields(Preset)}
 
+# Fields that must be an actual bool, checked alongside BOUNDS for the
+# numeric fields (WR-06) -- a truthy non-bool like "false" (a string) or 1
+# would otherwise be accepted as-is and silently produce the opposite of
+# the operator's evident intent at the field's use site.
+_PRESET_BOOL_FIELDS = {"tap_click_in_gamescope"}
+_GLOBAL_BOOL_FIELDS = {"grab_in_gamescope"}
+
+
+def _check_bool(name: str, value) -> None:
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean: {value!r}")
+
 # v1 fields that migrate into a preset object vs. those that stay global
 # (D-01). `curve` did not exist in v1 -- migrate_v1_to_v2 always sets it
 # to 1.0 explicitly (D-07), so it is not listed here.
@@ -330,7 +342,10 @@ class AppConfig:
                 if key not in _PRESET_FIELD_NAMES:
                     log.info("unknown key %r in presets.%s ignored", key, slot)
                     continue
-                _check_bounds(key, value)
+                if key in _PRESET_BOOL_FIELDS:
+                    _check_bool(key, value)
+                else:
+                    _check_bounds(key, value)
                 cleaned[key] = value
             # Any field absent from the file (or the whole slot omitted)
             # is filled from DEFAULT_PRESET's physics values, not bare
@@ -343,6 +358,9 @@ class AppConfig:
         _check_bounds("tap_max_duration", tap_max_duration)
         tap_max_distance = data.get("tap_max_distance", 30.0)
         _check_bounds("tap_max_distance", tap_max_distance)
+        grab_in_gamescope = data.get("grab_in_gamescope", False)
+        for name in _GLOBAL_BOOL_FIELDS:
+            _check_bool(name, data.get(name, False))
 
         return cls(
             version=data.get("version", 2),
@@ -351,7 +369,7 @@ class AppConfig:
             presets=presets,
             tick=tick,
             device_filter=data.get("device_filter", ""),
-            grab_in_gamescope=data.get("grab_in_gamescope", False),
+            grab_in_gamescope=grab_in_gamescope,
             tap_max_duration=tap_max_duration,
             tap_max_distance=tap_max_distance,
         )

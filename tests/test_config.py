@@ -261,6 +261,56 @@ def test_null_preset_slot_raises_valueerror(tmp_path):
         AppConfig.load(str(p))
 
 
+def test_string_tap_click_in_gamescope_raises_valueerror(tmp_path):
+    # WR-06: a non-empty string is truthy in Python, so "false" would
+    # silently mean enabled without this check.
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1",
+        "presets": {"custom1": {"tap_click_in_gamescope": "false"}},
+    }))
+    with pytest.raises(ValueError, match="tap_click_in_gamescope"):
+        AppConfig.load(str(p))
+
+
+def test_int_tap_click_in_gamescope_raises_valueerror(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1",
+        "presets": {"custom1": {"tap_click_in_gamescope": 1}},
+    }))
+    with pytest.raises(ValueError, match="tap_click_in_gamescope"):
+        AppConfig.load(str(p))
+
+
+def test_bool_tap_click_in_gamescope_accepted(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1",
+        "presets": {"custom1": {"tap_click_in_gamescope": False}},
+    }))
+    cfg = AppConfig.load(str(p))
+    assert cfg.preset("custom1").tap_click_in_gamescope is False
+
+
+def test_string_grab_in_gamescope_raises_valueerror(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1", "grab_in_gamescope": "false",
+    }))
+    with pytest.raises(ValueError, match="grab_in_gamescope"):
+        AppConfig.load(str(p))
+
+
+def test_int_grab_in_gamescope_raises_valueerror(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "version": 2, "active_preset": "custom1", "grab_in_gamescope": 1,
+    }))
+    with pytest.raises(ValueError, match="grab_in_gamescope"):
+        AppConfig.load(str(p))
+
+
 def test_version_true_raises_valueerror_not_treated_as_v1(tmp_path):
     # WR-05: bool is a subclass of int in Python (True == 1); "version":
     # true must not silently pass through the v1 migration path.
