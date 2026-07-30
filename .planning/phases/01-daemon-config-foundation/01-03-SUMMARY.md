@@ -201,3 +201,7 @@ None — no external service configuration required. The migration runs automati
 ---
 *Phase: 01-daemon-config-foundation*
 *Completed: 2026-07-30*
+
+## Self-Check: PASSED
+
+All created/modified files found on disk; all task/summary commit hashes (`e3df5f4`, `9b6e585`, `c9bd3db`, `efd7bbf`) found in git history.
