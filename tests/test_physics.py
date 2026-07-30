@@ -33,7 +33,7 @@ def test_flick_velocity_zero_time_span():
 
 def test_glide_steps_total_distance_matches_integral():
     # Integral of v0*exp(-f*t) dt from 0..inf = v0/f
-    steps = list(glide_steps(1000.0, 0.0, friction=4.0,
+    steps = list(glide_steps(1000.0, 0.0, friction=4.0, curve=1.0,
                              stop_speed=10.0, max_speed=99999.0, tick=0.008))
     total_dx = sum(dx for dx, _ in steps)
     assert abs(total_dx - 1000.0 / 4.0) < 15.0  # tolerance: discrete + stop_speed cutoff
@@ -41,26 +41,26 @@ def test_glide_steps_total_distance_matches_integral():
 
 
 def test_glide_steps_clamps_to_max_speed():
-    fast = list(glide_steps(100000.0, 0.0, friction=4.0,
+    fast = list(glide_steps(100000.0, 0.0, friction=4.0, curve=1.0,
                             stop_speed=10.0, max_speed=2000.0, tick=0.008))
-    capped = list(glide_steps(2000.0, 0.0, friction=4.0,
+    capped = list(glide_steps(2000.0, 0.0, friction=4.0, curve=1.0,
                               stop_speed=10.0, max_speed=2000.0, tick=0.008))
     assert sum(dx for dx, _ in fast) == sum(dx for dx, _ in capped)
 
 
 def test_glide_steps_below_stop_speed_yields_nothing():
-    assert list(glide_steps(5.0, 5.0, friction=4.0,
+    assert list(glide_steps(5.0, 5.0, friction=4.0, curve=1.0,
                             stop_speed=100.0, max_speed=2000.0, tick=0.008)) == []
 
 
 def test_glide_steps_terminates_with_zero_friction():
-    steps = list(glide_steps(1000.0, 0.0, friction=0.0,
+    steps = list(glide_steps(1000.0, 0.0, friction=0.0, curve=1.0,
                              stop_speed=10.0, max_speed=2000.0, tick=0.008))
     assert len(steps) == 2000  # hard cap prevents infinite glide
 
 
 def test_glide_steps_carries_fractional_remainder():
     # 30 px/s at 8 ms tick = 0.24 px/tick; over many ticks pixels must not be lost
-    steps = list(glide_steps(30.0, 0.0, friction=0.0,
+    steps = list(glide_steps(30.0, 0.0, friction=0.0, curve=1.0,
                              stop_speed=1.0, max_speed=2000.0, tick=0.008))
     assert sum(dx for dx, _ in steps) >= 400  # ~0.24*2000=480 minus rounding slack

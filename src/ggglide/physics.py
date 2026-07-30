@@ -37,10 +37,20 @@ def glide_steps(
     vy: float,
     *,
     friction: float,
+    curve: float,
     stop_speed: float,
     max_speed: float,
     tick: float,
 ) -> Iterator[tuple[int, int]]:
+    """Emit (dx, dy) pixel deltas for a decaying glide.
+
+    `curve` blends two velocity(t) shapes that both integrate to the same
+    total distance v0/friction: curve=0 is a linear ramp to zero over
+    T_lin = 2/friction ("steady"); curve=1 is today's exp(-friction*t)
+    decay ("front-loaded"). Evaluated from absolute elapsed time each tick
+    (not compounded per-tick) because only the exponential component is
+    self-similar under repeated multiplication.
+    """
     speed = math.hypot(vx, vy)
     if speed < stop_speed or speed == 0.0:
         return
@@ -48,16 +58,19 @@ def glide_steps(
         scale = max_speed / speed
         vx, vy = vx * scale, vy * scale
         speed = max_speed
-    decay = math.exp(-friction * tick)
+    t_lin = 2.0 / friction if friction > 0 else math.inf
     carry_x = carry_y = 0.0
-    for _ in range(MAX_TICKS):
-        if math.hypot(vx, vy) < stop_speed:
+    for i in range(MAX_TICKS):
+        t = i * tick
+        f_exp = math.exp(-friction * t)
+        f_lin = max(0.0, 1.0 - t / t_lin)
+        factor = (1.0 - curve) * f_lin + curve * f_exp
+        cur_vx, cur_vy = vx * factor, vy * factor
+        if math.hypot(cur_vx, cur_vy) < stop_speed:
             return
-        carry_x += vx * tick
-        carry_y += vy * tick
+        carry_x += cur_vx * tick
+        carry_y += cur_vy * tick
         dx, dy = int(carry_x), int(carry_y)
         carry_x -= dx
         carry_y -= dy
         yield (dx, dy)
-        vx *= decay
-        vy *= decay

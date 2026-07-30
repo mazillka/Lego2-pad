@@ -4,8 +4,21 @@ import time
 
 import pytest
 
-from ggglide.glide import Config, Glider
+from ggglide.glide import AppConfig, ConfigHolder, Glider, Preset
 from ggglide.tracker import Flick
+
+
+def make_holder(*, friction, tick, stop_speed, max_speed, speed_scale) -> ConfigHolder:
+    """Wrap a single custom1 Preset + matching AppConfig.tick in a ConfigHolder."""
+    preset = Preset(
+        friction=friction,
+        stop_speed=stop_speed,
+        max_speed=max_speed,
+        speed_scale=speed_scale,
+        curve=1.0,
+    )
+    cfg = AppConfig(active_preset="custom1", presets={"custom1": preset}, tick=tick)
+    return ConfigHolder(cfg)
 
 
 class FakeMouse:
@@ -37,7 +50,7 @@ class FailingMouse(FakeMouse):
 def test_glider_cancel_on_exhaustion_does_not_clobber_new_glide():
     """Natural exhaustion should not clobber a concurrently-started new glide."""
     mouse = FakeMouse()
-    cfg = Config(
+    holder = make_holder(
         friction=0.0,      # No friction for predictable distance
         tick=0.001,        # Fast ticks for test speed
         stop_speed=1.0,
@@ -45,7 +58,7 @@ def test_glider_cancel_on_exhaustion_does_not_clobber_new_glide():
         speed_scale=1.0,
     )
 
-    glider = Glider(mouse, cfg)
+    glider = Glider(mouse, holder)
     glider.start()
 
     # Start first glide with small velocity
@@ -70,7 +83,7 @@ def test_glider_cancel_on_exhaustion_does_not_clobber_new_glide():
 def test_glider_explicit_cancel_is_prompt():
     """Explicit cancel should not emit extra moves after cancellation."""
     mouse = FakeMouse()
-    cfg = Config(
+    holder = make_holder(
         friction=0.0,
         tick=0.001,
         stop_speed=1.0,
@@ -78,7 +91,7 @@ def test_glider_explicit_cancel_is_prompt():
         speed_scale=1.0,
     )
 
-    glider = Glider(mouse, cfg)
+    glider = Glider(mouse, holder)
     glider.start()
 
     # Start a glide with moderate velocity
@@ -109,7 +122,7 @@ def test_glider_explicit_cancel_is_prompt():
 def test_glider_replace_glide_mid_flight():
     """Replacing an active glide mid-flight should work correctly."""
     mouse = FakeMouse()
-    cfg = Config(
+    holder = make_holder(
         friction=0.0,
         tick=0.001,
         stop_speed=1.0,
@@ -117,7 +130,7 @@ def test_glider_replace_glide_mid_flight():
         speed_scale=1.0,
     )
 
-    glider = Glider(mouse, cfg)
+    glider = Glider(mouse, holder)
     glider.start()
 
     # Start first glide
@@ -148,7 +161,7 @@ def test_glider_replace_glide_mid_flight():
 def test_glider_survives_oserror_from_mouse_move():
     """An OSError from mouse.move() must not silently kill the glider thread."""
     mouse = FailingMouse()
-    cfg = Config(
+    holder = make_holder(
         friction=0.0,
         tick=0.001,
         stop_speed=1.0,
@@ -156,7 +169,7 @@ def test_glider_survives_oserror_from_mouse_move():
         speed_scale=1.0,
     )
 
-    glider = Glider(mouse, cfg)
+    glider = Glider(mouse, holder)
     glider.start()
 
     glider.start_glide(Flick(vx=50.0, vy=0.0))
