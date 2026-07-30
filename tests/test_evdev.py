@@ -65,3 +65,17 @@ def test_pack_uinput_setup_layout():
     name = buf[8:88].split(b"\x00", 1)[0].decode()
     assert name == "ggglide virtual mouse"
     assert struct.unpack_from("<I", buf, 88)[0] == 0  # ff_effects_max
+
+
+def test_deviceinfo_touchpad_classification():
+    tp = evdev.DeviceInfo(
+        path="/dev/input/event5", name="Touchpad",
+        abs_codes={evdev.ABS_MT_POSITION_X, evdev.ABS_MT_POSITION_Y, evdev.ABS_X},
+        key_codes={evdev.BTN_TOUCH, evdev.BTN_LEFT},
+    )
+    mouse = evdev.DeviceInfo(
+        path="/dev/input/event6", name="Mouse",
+        abs_codes=set(), key_codes={evdev.BTN_LEFT},
+    )
+    assert tp.is_touchpad
+    assert not mouse.is_touchpad

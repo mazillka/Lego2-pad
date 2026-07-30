@@ -5,8 +5,12 @@ Importable on any OS; nothing touches /dev at import time.
 """
 from __future__ import annotations
 
+import errno
+import fcntl
+import glob
+import os
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 EVENT_FORMAT = "llHHi"
 EVENT_SIZE = struct.calcsize(EVENT_FORMAT)  # 24 on x86_64
@@ -90,3 +94,62 @@ def decode_bits(buf: bytes) -> set[int]:
             if byte & (1 << bit):
                 bits.add(byte_idx * 8 + bit)
     return bits
+
+
+# ----- device scanning (Linux-only at call time) -----
+
+
+@dataclass
+class DeviceInfo:
+    path: str
+    name: str
+    abs_codes: set[int] = field(default_factory=set)
+    key_codes: set[int] = field(default_factory=set)
+
+    @property
+    def is_touchpad(self) -> bool:
+        return (
+            ABS_MT_POSITION_X in self.abs_codes
+            and ABS_MT_POSITION_Y in self.abs_codes
+            and BTN_TOUCH in self.key_codes
+        )
+
+
+def probe_device(fd: int, path: str) -> DeviceInfo:
+    name_buf = bytearray(256)
+    fcntl.ioctl(fd, eviocgname(len(name_buf)), name_buf)
+    name = name_buf.split(b"\x00", 1)[0].decode(errors="replace")
+
+    abs_buf = bytearray(8)   # ABS_MAX=0x3f -> 8 bytes
+    fcntl.ioctl(fd, eviocgbit(EV_ABS, len(abs_buf)), abs_buf)
+    key_buf = bytearray(96)  # KEY_MAX=0x2ff -> 96 bytes
+    fcntl.ioctl(fd, eviocgbit(EV_KEY, len(key_buf)), key_buf)
+
+    return DeviceInfo(path, name, decode_bits(abs_buf), decode_bits(key_buf))
+
+
+def scan_devices() -> list[DeviceInfo]:
+    infos = []
+    for path in sorted(glob.glob("/dev/input/event*")):
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            continue
+        try:
+            infos.append(probe_device(fd, path))
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+    return infos
+
+
+def grab_probe(fd: int) -> bool:
+    try:
+        fcntl.ioctl(fd, EVIOCGRAB, 1)
+    except OSError as e:
+        if e.errno == errno.EBUSY:
+            return False
+        raise
+    fcntl.ioctl(fd, EVIOCGRAB, 0)
+    return True
