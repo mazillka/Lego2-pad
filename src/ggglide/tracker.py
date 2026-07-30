@@ -71,6 +71,8 @@ class TouchTracker:
                 self._touch_start_ts = ev.ts
                 self._first_sample = None
                 self._samples.clear()
+                self._x = None
+                self._y = None
                 return CANCEL
             self._touching = False
             vx, vy = flick_velocity(list(self._samples), self.window)

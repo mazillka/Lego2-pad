@@ -115,6 +115,33 @@ def test_fast_swipe_still_wins_over_tap():
     assert isinstance(result, Flick)
 
 
+def test_stale_coordinates_from_prior_gesture_do_not_leak_into_next_first_sample():
+    """WR-04 regression: _x/_y must be reset on BTN_TOUCH down. Without the
+    reset, a new gesture's first SYN_REPORT arriving before its own
+    ABS_MT_POSITION_X/Y update would seed _first_sample from the *previous*
+    gesture's leftover position, inflating displacement and turning a
+    legitimate stationary tap into a dropped (non-)click."""
+    from ggglide.tracker import Tap
+    tracker = TouchTracker(flick_threshold=99999.0)
+    # First gesture ends at (100, 100), leaving _x/_y at that position.
+    tracker.feed(ev(1.0, evdev.EV_KEY, evdev.BTN_TOUCH, 1))
+    tracker.feed(ev(1.0, evdev.EV_ABS, evdev.ABS_MT_POSITION_X, 100))
+    tracker.feed(ev(1.0, evdev.EV_ABS, evdev.ABS_MT_POSITION_Y, 100))
+    tracker.feed(ev(1.0, evdev.EV_SYN, evdev.SYN_REPORT, 0))
+    tracker.feed(ev(1.02, evdev.EV_KEY, evdev.BTN_TOUCH, 0))
+
+    # Second gesture starts far away at (500, 500), but its first
+    # SYN_REPORT arrives before any ABS_MT_POSITION_X/Y update for the new
+    # contact -- a plausible driver quirk.
+    tracker.feed(ev(2.0, evdev.EV_KEY, evdev.BTN_TOUCH, 1))
+    tracker.feed(ev(2.0, evdev.EV_SYN, evdev.SYN_REPORT, 0))  # no ABS yet
+    tracker.feed(ev(2.01, evdev.EV_ABS, evdev.ABS_MT_POSITION_X, 500))
+    tracker.feed(ev(2.01, evdev.EV_ABS, evdev.ABS_MT_POSITION_Y, 500))
+    tracker.feed(ev(2.01, evdev.EV_SYN, evdev.SYN_REPORT, 0))
+    result = tracker.feed(ev(2.05, evdev.EV_KEY, evdev.BTN_TOUCH, 0))
+    assert isinstance(result, Tap)
+
+
 def test_tap_with_no_position_frames():
     from ggglide.tracker import Tap
     tracker = TouchTracker(flick_threshold=500.0)
