@@ -35,20 +35,31 @@ function Content() {
   }, []);
 
   async function refresh() {
-    const result = await getState();
-    // D-13 guarantees get_state resolves rather than throws, so there is
-    // no try/catch here -- branch on result.ok instead.
-    if (!result.ok) {
-      toaster.toast({ title: "ggglide", body: result.error ?? "get_state failed" });
-      return;
+    // D-13 guarantees get_state's own business logic resolves rather
+    // than throws -- but the @decky/api transport itself (WS RPC
+    // disconnect, plugin not yet loaded, decky-loader restart mid-call)
+    // can still reject the promise, so the transport call is still
+    // wrapped in try/catch.
+    try {
+      const result = await getState();
+      if (!result.ok) {
+        toaster.toast({ title: "ggglide", body: result.error ?? "get_state failed" });
+        return;
+      }
+      setState(result);
+    } catch (e) {
+      toaster.toast({ title: "ggglide", body: `get_state RPC failed: ${String(e)}` });
     }
-    setState(result);
   }
 
   async function onToggleService(next: boolean) {
-    const result = await toggleService(next);
-    if (!result.ok) {
-      toaster.toast({ title: "ggglide", body: result.error ?? "toggle failed" });
+    try {
+      const result = await toggleService(next);
+      if (!result.ok) {
+        toaster.toast({ title: "ggglide", body: result.error ?? "toggle failed" });
+      }
+    } catch (e) {
+      toaster.toast({ title: "ggglide", body: `toggle_service RPC failed: ${String(e)}` });
     }
     // Never set the displayed value from the requested value -- always
     // re-read real state, so a failed toggle visibly snaps back instead
@@ -63,9 +74,13 @@ function Content() {
     // Sends the whole document straight back unchanged -- the point of
     // this smoke control is proving D-17's whole-document round trip
     // works before Phase 3 puts real sliders on it.
-    const result = await saveConfig(state.config);
-    if (!result.ok) {
-      toaster.toast({ title: "ggglide", body: result.error ?? "save failed" });
+    try {
+      const result = await saveConfig(state.config);
+      if (!result.ok) {
+        toaster.toast({ title: "ggglide", body: result.error ?? "save failed" });
+      }
+    } catch (e) {
+      toaster.toast({ title: "ggglide", body: `save_config RPC failed: ${String(e)}` });
     }
     await refresh();
   }
