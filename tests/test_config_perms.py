@@ -17,6 +17,7 @@ import os
 import stat
 
 import ggglide.glide as g
+import main as plugin  # plugin/main.py, importable via pytest.ini's pythonpath
 
 
 def _mode(path) -> int:
@@ -182,3 +183,98 @@ def test_migration_output_still_valid_json_and_loadable_after_perms_change(tmp_p
     assert cfg.presets["custom1"].flick_threshold == 2500
     assert cfg.presets["custom1"].friction == 3.0
     assert cfg.presets["custom1"].speed_scale == 0.85
+
+
+# --- Task 2: plugin's atomic_write_json target-absent hole ---
+
+
+def _example_config():
+    return {
+        "version": 2,
+        "active_preset": "custom1",
+        "mode_presets": {"desktop": None, "gamescope": None},
+        "presets": {
+            "custom1": {
+                "label": "Migrated", "flick_threshold": 2500, "friction": 3.0,
+                "speed_scale": 0.85, "stop_speed": 40.0, "max_speed": 4000.0,
+                "curve": 1.0, "tap_click_in_gamescope": True,
+            },
+            "custom2": {
+                "label": "Custom 2", "flick_threshold": 1800, "friction": 6.0,
+                "speed_scale": 1.0, "stop_speed": 40.0, "max_speed": 4000.0,
+                "curve": 1.0, "tap_click_in_gamescope": True,
+            },
+            "custom3": {
+                "label": "Custom 3", "flick_threshold": 1800, "friction": 6.0,
+                "speed_scale": 1.0, "stop_speed": 40.0, "max_speed": 4000.0,
+                "curve": 1.0, "tap_click_in_gamescope": True,
+            },
+        },
+    }
+
+
+def test_plugin_atomic_write_json_existing_0644_target_unchanged(tmp_path):
+    target = tmp_path / "config.json"
+    target.write_text(json.dumps(_example_config()))
+    target.chmod(0o644)
+
+    plugin.atomic_write_json(str(target), _example_config())
+
+    assert _mode(target) == 0o644
+
+
+def test_plugin_atomic_write_json_existing_0600_target_stays_0600(tmp_path):
+    target = tmp_path / "config.json"
+    target.write_text(json.dumps(_example_config()))
+    target.chmod(0o600)
+
+    plugin.atomic_write_json(str(target), _example_config())
+
+    assert _mode(target) == 0o600
+
+
+def test_plugin_atomic_write_json_target_absent_created_at_0644(tmp_path):
+    target = tmp_path / "config.json"  # does not exist yet
+
+    plugin.atomic_write_json(str(target), _example_config())
+
+    assert _mode(target) == 0o644
+
+
+def test_plugin_atomic_write_json_target_absent_chown_derived_from_parent_dir(tmp_path, monkeypatch):
+    target = tmp_path / "config.json"
+
+    calls = []
+    real_chown = os.chown
+
+    def _recording_chown(path, uid, gid):
+        calls.append((path, uid, gid))
+        # Best-effort call; tolerate failure the same way production does.
+        try:
+            real_chown(path, uid, gid)
+        except OSError:
+            pass
+
+    monkeypatch.setattr(os, "chown", _recording_chown)
+
+    plugin.atomic_write_json(str(target), _example_config())
+
+    dir_st = os.stat(tmp_path)
+    assert len(calls) == 1
+    _, uid, gid = calls[0]
+    assert (uid, gid) == (dir_st.st_uid, dir_st.st_gid)
+
+
+def test_plugin_atomic_write_json_chown_permission_error_still_produces_valid_file(tmp_path, monkeypatch):
+    target = tmp_path / "config.json"  # target-absent branch
+
+    def _raise(*a, **kw):
+        raise PermissionError("unprivileged")
+
+    monkeypatch.setattr(os, "chown", _raise)
+
+    data = _example_config()
+    plugin.atomic_write_json(str(target), data)
+
+    assert json.loads(target.read_text()) == data
+    assert _mode(target) == 0o644
