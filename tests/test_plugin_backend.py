@@ -819,6 +819,97 @@ def test_get_state_present_daemon_dir_reports_installed_true(tmp_path, monkeypat
     assert result["config"] == _example_config()
 
 
+# --- uninstall_daemon: full wipe, system tweaks left alone (Phase 4, D-50/D-51) ---
+
+
+def _set_uninstall_env(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv(plugin.DAEMON_DIR_ENV, str(tmp_path / "daemon"))
+    monkeypatch.setenv(plugin.UNIT_FILE_PATH_ENV, str(tmp_path / "frickpad.service"))
+    monkeypatch.setenv(plugin.KCMINPUTRC_PATH_ENV, str(tmp_path / "kcminputrc"))
+
+
+def test_uninstall_daemon_removes_unit_and_daemon_dir_stop_before_disable(tmp_path, monkeypatch):
+    _set_uninstall_env(monkeypatch, tmp_path)
+    daemon_dir = tmp_path / "daemon"
+    (daemon_dir / "frickpad").mkdir(parents=True)
+    (daemon_dir / "frickpad" / "glide.py").write_text("# stub\n")
+    (daemon_dir / "config.json").write_text(json.dumps(_example_config()))
+    unit_path = tmp_path / "frickpad.service"
+    unit_path.write_text(DEVICE_SERVICE_PATH.read_text())
+
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.uninstall_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert not daemon_dir.exists()
+    assert not unit_path.exists()
+
+    verbs = [call[1] for call in fake.calls]
+    assert "stop" in verbs
+    assert "disable" in verbs
+    assert verbs.index("stop") < verbs.index("disable")
+
+
+def test_uninstall_daemon_with_nothing_installed_is_a_no_op_success(tmp_path, monkeypatch):
+    _set_uninstall_env(monkeypatch, tmp_path)
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.uninstall_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert not (tmp_path / "daemon").exists()
+    assert not (tmp_path / "frickpad.service").exists()
+
+
+def test_uninstall_daemon_leaves_kcminputrc_untouched(tmp_path, monkeypatch):
+    _set_uninstall_env(monkeypatch, tmp_path)
+    kcminputrc = tmp_path / "kcminputrc"
+    sentinel = b"[Libinput][26471][26471][frickpad virtual mouse]\nPointerAccelerationProfile=1\n"
+    kcminputrc.write_bytes(sentinel)
+
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.uninstall_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert kcminputrc.read_bytes() == sentinel
+
+
+def test_uninstall_daemon_unit_command_failure_still_removes_daemon_dir_with_warnings(tmp_path, monkeypatch):
+    _set_uninstall_env(monkeypatch, tmp_path)
+    daemon_dir = tmp_path / "daemon"
+    daemon_dir.mkdir(parents=True)
+    (daemon_dir / "config.json").write_text(json.dumps(_example_config()))
+
+    fake = _RecordingRunner(results=[
+        (1, "", "stop failed"),
+        (1, "", "disable failed"),
+    ])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.uninstall_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert not daemon_dir.exists()
+    assert result["warnings"]
+
+
 # --- Uninstall is a deliberate, provable no-op (T-02-04-01) ---
 
 
@@ -828,6 +919,9 @@ def test_uninstall_source_does_not_reference_daemon_assets():
     assert "config.json" not in source
     assert plugin.UNIT not in source
     assert "_command_runner" not in source
+    assert plugin.DAEMON_DIR not in source
+    assert plugin.UNIT_FILE_PATH not in source
+    assert "uninstall_daemon" not in source
 
 
 def test_uninstall_leaves_config_file_untouched(tmp_path):
