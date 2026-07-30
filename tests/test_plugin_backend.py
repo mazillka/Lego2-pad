@@ -179,10 +179,17 @@ class _RecordingRunner:
         return (0, "", "")
 
 
-def _make_plugin():
+async def _make_plugin():
     """A Plugin instance with just enough state for toggle_service/
     save_config to run -- bypasses _main() (which is decky-touching) the
-    same way the rest of this file tests decky-free logic directly."""
+    same way the rest of this file tests decky-free logic directly.
+
+    Deliberately async: asyncio.Lock() must be constructed while a loop
+    is running (required on Python < 3.10, which is what this Mac's
+    system python3 is -- the device itself runs >=3.10 per CLAUDE.md, but
+    the lock-construction requirement only gets stricter going forward,
+    never looser, so building it inside a running loop is correct on
+    both)."""
     p = plugin.Plugin()
     p._lock = asyncio.Lock()
     return p
@@ -191,7 +198,12 @@ def _make_plugin():
 def test_toggle_service_on_issues_start_then_enable(monkeypatch):
     fake = _RecordingRunner()
     monkeypatch.setattr(plugin, "_command_runner", fake)
-    result = asyncio.run(_make_plugin().toggle_service(True))
+
+    async def run():
+        p = await _make_plugin()
+        return await p.toggle_service(True)
+
+    result = asyncio.run(run())
     assert result == {"ok": True}
     assert fake.calls == [
         (plugin.SYSTEMCTL, "start", plugin.UNIT),
@@ -202,7 +214,12 @@ def test_toggle_service_on_issues_start_then_enable(monkeypatch):
 def test_toggle_service_off_issues_stop_then_disable(monkeypatch):
     fake = _RecordingRunner()
     monkeypatch.setattr(plugin, "_command_runner", fake)
-    result = asyncio.run(_make_plugin().toggle_service(False))
+
+    async def run():
+        p = await _make_plugin()
+        return await p.toggle_service(False)
+
+    result = asyncio.run(run())
     assert result == {"ok": True}
     assert fake.calls == [
         (plugin.SYSTEMCTL, "stop", plugin.UNIT),
@@ -213,7 +230,12 @@ def test_toggle_service_off_issues_stop_then_disable(monkeypatch):
 def test_toggle_service_first_command_failure_short_circuits(monkeypatch):
     fake = _RecordingRunner(results=[(1, "", "start failed")])
     monkeypatch.setattr(plugin, "_command_runner", fake)
-    result = asyncio.run(_make_plugin().toggle_service(True))
+
+    async def run():
+        p = await _make_plugin()
+        return await p.toggle_service(True)
+
+    result = asyncio.run(run())
     assert result["ok"] is False
     assert result["error"]
     assert fake.calls == [(plugin.SYSTEMCTL, "start", plugin.UNIT)]
@@ -222,7 +244,12 @@ def test_toggle_service_first_command_failure_short_circuits(monkeypatch):
 def test_toggle_service_second_command_failure_returns_error(monkeypatch):
     fake = _RecordingRunner(results=[(0, "", ""), (1, "", "enable failed")])
     monkeypatch.setattr(plugin, "_command_runner", fake)
-    result = asyncio.run(_make_plugin().toggle_service(True))
+
+    async def run():
+        p = await _make_plugin()
+        return await p.toggle_service(True)
+
+    result = asyncio.run(run())
     assert result["ok"] is False
     assert result["error"]
     assert len(fake.calls) == 2
@@ -233,7 +260,12 @@ def test_toggle_service_timeout_result_returns_ok_false_not_raises(monkeypatch):
         return (-1, "", "command timed out after 5.0s: systemctl start ggglide")
 
     monkeypatch.setattr(plugin, "_command_runner", timeout_runner)
-    result = asyncio.run(_make_plugin().toggle_service(True))
+
+    async def run():
+        p = await _make_plugin()
+        return await p.toggle_service(True)
+
+    result = asyncio.run(run())
     assert result["ok"] is False
     assert "timed out" in result["error"]
 
@@ -241,9 +273,9 @@ def test_toggle_service_timeout_result_returns_ok_false_not_raises(monkeypatch):
 def test_toggle_service_overlapping_calls_do_not_interleave(monkeypatch):
     fake = _RecordingRunner(delay=0.01)
     monkeypatch.setattr(plugin, "_command_runner", fake)
-    p = _make_plugin()
 
     async def run_both():
+        p = await _make_plugin()
         await asyncio.gather(p.toggle_service(True), p.toggle_service(False))
 
     asyncio.run(run_both())

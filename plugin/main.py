@@ -180,6 +180,13 @@ async def get_service_status() -> dict:
     return service_state_from_props(props)
 
 
+# Single indirection point: toggle_service and save_config call through
+# this module-level name (never run_command directly) so a test can
+# rebind it to a recording fake without touching systemd. Plain module
+# attribute, no DI framework, no class hierarchy.
+_command_runner = run_command
+
+
 # --- Plugin class (decky-touching) ---------------------------------------
 
 
@@ -215,3 +222,26 @@ class Plugin:
         except Exception as e:
             _log_error(f"get_state failed: {e}")
             return {"ok": False, "error": str(e)}
+
+    async def toggle_service(self, on: bool) -> dict:
+        """D-14: pairs start/stop with enable/disable so the owner's
+        choice survives a reboot -- starting without enabling would mean
+        the next reboot silently undoes it. Serialized against
+        save_config via self._lock (D-24). Does not roll back a
+        partially-applied pair and does not report an optimistic result:
+        the frontend's next get_state is what tells the owner the truth
+        (BCK-02). Never raises across the RPC boundary (D-13)."""
+        async with self._lock:
+            try:
+                verbs = ("start", "enable") if on else ("stop", "disable")
+                for verb in verbs:
+                    rc, out, err = await _command_runner(SYSTEMCTL, verb, UNIT)
+                    if rc != 0:
+                        return {
+                            "ok": False,
+                            "error": err.strip() or f"systemctl {verb} {UNIT} failed",
+                        }
+                return {"ok": True}
+            except Exception as e:
+                _log_error(f"toggle_service failed: {e}")
+                return {"ok": False, "error": str(e)}
