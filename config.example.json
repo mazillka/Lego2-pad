@@ -1,9 +1,42 @@
 {
-  "flick_threshold": 1000.0,
-  "friction": 3.0,
-  "stop_speed": 30.0,
-  "max_speed": 8000.0,
-  "speed_scale": 0.15,
+  "version": 2,
+  "active_preset": "custom1",
+  "mode_presets": { "desktop": null, "gamescope": null },
+  "presets": {
+    "custom1": {
+      "label": "Custom 1",
+      "flick_threshold": 1000.0,
+      "friction": 3.0,
+      "speed_scale": 0.15,
+      "curve": 1.0,
+      "stop_speed": 30.0,
+      "max_speed": 8000.0,
+      "tap_click_in_gamescope": true
+    },
+    "custom2": {
+      "label": "Custom 2",
+      "flick_threshold": 1000.0,
+      "friction": 3.0,
+      "speed_scale": 0.15,
+      "curve": 1.0,
+      "stop_speed": 30.0,
+      "max_speed": 8000.0,
+      "tap_click_in_gamescope": true
+    },
+    "custom3": {
+      "label": "Custom 3",
+      "flick_threshold": 1000.0,
+      "friction": 3.0,
+      "speed_scale": 0.15,
+      "curve": 1.0,
+      "stop_speed": 30.0,
+      "max_speed": 8000.0,
+      "tap_click_in_gamescope": true
+    }
+  },
   "tick": 0.008,
-  "device_filter": ""
+  "device_filter": "",
+  "grab_in_gamescope": false,
+  "tap_max_duration": 0.18,
+  "tap_max_distance": 30.0
 }

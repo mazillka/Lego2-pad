@@ -20,7 +20,7 @@ import signal
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ggglide import evdev
 from ggglide.gamescope import gamescope_running
@@ -47,6 +47,29 @@ class Preset:
     # tap-to-click (the desktop has KDE's -- never double it there).
 
 
+# Fixed, stable preset ids -- Phase 2's RPC and Phase 3's dropdowns key off
+# these exact strings. Never derive this tuple from a config file's contents
+# (D-02).
+PRESET_IDS = ("default", "custom1", "custom2", "custom3")
+
+# The immutable "default" preset (D-02/D-04). These values mirror
+# config.example.json's custom1 entry exactly (enforced by
+# tests/test_config.py) -- this is a documented baseline, not the device's
+# own tuning. The daemon never reads presets.default from the config file;
+# AppConfig.preset("default") returns this constant directly, which is what
+# makes immutability structural rather than a runtime check.
+DEFAULT_PRESET = Preset(
+    label="Default",
+    flick_threshold=1000.0,
+    friction=3.0,
+    speed_scale=0.15,
+    curve=1.0,
+    stop_speed=30.0,
+    max_speed=8000.0,
+    tap_click_in_gamescope=True,
+)
+
+
 def _default_mode_presets() -> dict:
     return {"desktop": None, "gamescope": None}
 
@@ -68,32 +91,46 @@ class AppConfig:
     tap_max_distance: float = 30.0   # touchpad units: max travel for a tap
 
     def preset(self, preset_id: str) -> "Preset":
+        if preset_id == "default":
+            # Structural immutability: the on-disk value is never even
+            # read (see DEFAULT_PRESET's docstring / D-02).
+            return DEFAULT_PRESET
         return self.presets[preset_id]
 
     @classmethod
     def load(cls, path: str | None) -> "AppConfig":
+        _slot_labels = {"custom1": "Custom 1", "custom2": "Custom 2", "custom3": "Custom 3"}
         if path is None:
             return cls(presets={
-                "custom1": Preset(),
-                "custom2": Preset(),
-                "custom3": Preset(),
+                slot: replace(DEFAULT_PRESET, label=label)
+                for slot, label in _slot_labels.items()
             })
         with open(path) as f:
             data = json.load(f)
 
         active_preset = data.get("active_preset", "custom1")
-        if active_preset not in ("default", "custom1", "custom2", "custom3"):
+        if active_preset not in PRESET_IDS:
             raise KeyError(f"unknown active_preset: {active_preset!r}")
 
         # Always materialise all three custom slots, even when the file
         # omits one -- preset() and the mode watcher index without a
-        # KeyError. "default" is never read from disk (Plan 02 hardcodes
-        # it), so a stray presets.default key is silently ignored here.
-        presets_data = data.get("presets", {})
-        presets = {
-            slot: Preset(**presets_data.get(slot, {}))
-            for slot in ("custom1", "custom2", "custom3")
-        }
+        # KeyError. "default" is never read from disk (D-02/D-04): a stray
+        # presets.default key is dropped and reported before the custom
+        # slots are built.
+        presets_data = dict(data.get("presets", {}))
+        if "default" in presets_data:
+            presets_data.pop("default")
+            log.info("presets.default in config.json is ignored -- the "
+                      "default preset is built in and cannot be overridden")
+
+        presets = {}
+        for slot, default_label in _slot_labels.items():
+            slot_data = dict(presets_data.get(slot, {}))
+            label = slot_data.pop("label", default_label)
+            # Any field absent from the file (or the whole slot omitted)
+            # is filled from DEFAULT_PRESET's physics values, not bare
+            # Preset() defaults -- dataclasses.replace() does this for us.
+            presets[slot] = replace(DEFAULT_PRESET, label=label, **slot_data)
 
         mode_presets_in = data.get("mode_presets", {})
         mode_presets = {
