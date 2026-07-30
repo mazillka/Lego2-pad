@@ -60,7 +60,10 @@ gaps_open: 1
 
 - gap_id: G-01-5
   truth: "config.json stays deck-editable after daemon/plugin writes — the documented hand-edit + SIGHUP workflow keeps working"
-  status: failed
+  status: resolved
+  resolved_by: 01-05-PLAN.md
+  resolved_at: 2026-07-30
+  resolution_note: "Mac-proven (28 new tests incl. parity guard); live device confirmation folds into phase 3's first QAM save (ls -l config.json stays deck:deck 0644)"
   reason: "Migration's atomic write (tempfile.mkstemp + os.replace as root) left /home/deck/ggglide/config.json and config.json.v1.bak as root:root 0600. Previously deck:deck 0644. deck user lost read/edit access until a manual chown. The plugin backend's save_config uses the same atomic-replace-as-root pattern and will re-root the file on first QAM save. Product unaffected (daemon and root-flagged plugin both read/write fine) but the documented owner workflow (SSH hand-edit + SIGHUP, used by device/VERIFY checklists) breaks after any root write."
   severity: minor
   test: 5
