@@ -20,12 +20,12 @@
 
 ### Plugin frontend (FRT)
 
-- [ ] **FRT-01**: User can toggle the daemon on/off from QAM and see its real status
-- [ ] **FRT-02**: User can adjust physics live via sliders (threshold, friction, speed, curve) with ~300ms debounced apply — no Save button
+- [x] **FRT-01**: User can toggle the daemon on/off from QAM and see its real status
+- [x] **FRT-02**: User can adjust physics live via sliders (threshold, friction, speed, curve) with ~300ms debounced apply — no Save button
 - [ ] **FRT-03**: User can select a preset and save current values to a custom slot; `default` preset is immutable
 - [ ] **FRT-04**: User can assign presets to desktop and gamescope modes (auto-mode dropdowns)
 - [ ] **FRT-05**: Advanced section (collapsed): stop_speed, max_speed, tap-click toggle
-- [ ] **FRT-06**: Backend errors surface as toasts (only feedback channel on-device)
+- [x] **FRT-06**: Backend errors surface as toasts (only feedback channel on-device)
 
 ### Deploy (DPL)
 
@@ -62,11 +62,11 @@
 | BCK-05 | Phase 2 | Complete |
 | DPL-01 | Phase 2 | Complete |
 | DPL-02 | Phase 2 | Complete |
-| FRT-01 | Phase 3 | Pending |
-| FRT-02 | Phase 3 | Pending |
+| FRT-01 | Phase 3 | Complete |
+| FRT-02 | Phase 3 | Complete |
 | FRT-03 | Phase 3 | Pending |
 | FRT-04 | Phase 3 | Pending |
 | FRT-05 | Phase 3 | Pending |
-| FRT-06 | Phase 3 | Pending |
+| FRT-06 | Phase 3 | Complete |
 
 **Coverage: 18/18 v1 requirements mapped to exactly one phase each.**

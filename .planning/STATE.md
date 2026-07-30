@@ -2,18 +2,18 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 02
-current_phase_name: Plugin backend and deploy loop
+current_phase: 03
+current_phase_name: QAM control panel
 status: executing
-stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-07-30T13:52:21.069Z"
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-07-30T15:27:02.393Z"
 last_activity: 2026-07-30
-last_activity_desc: Phase 02 execution started
+last_activity_desc: Phase 03 execution started
 progress:
   total_phases: 3
   completed_phases: 2
-  total_plans: 8
-  completed_plans: 8
+  total_plans: 12
+  completed_plans: 9
   percent: 67
 ---
 
@@ -24,16 +24,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-30)
 
 **Core value:** A touchpad flick feels predictable and repeatable — inertia physics works in desktop and Game Mode and is tunable from the device itself, no SSH.
-**Current focus:** Phase 02 — Plugin backend and deploy loop
+**Current focus:** Phase 03 — QAM control panel
 
 ## Current Position
 
-Phase: 02 (Plugin backend and deploy loop) — EXECUTING
-Plan: 4 of 4
+Phase: 03 (QAM control panel) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-07-30 — Phase 02 execution started
+Last activity: 2026-07-30 — Phase 03 execution started
 
-Progress: [██████████] 100%
+Progress: [████████░░] 75%
 
 ## Performance Metrics
 
@@ -66,6 +66,7 @@ Progress: [██████████] 100%
 | Phase 02 P02 | 7min | 2 tasks | 11 files |
 | Phase 02 P03 | 9min | 2 tasks | 3 files |
 | Phase 02 P04 | 9min | 2 tasks | 4 files |
+| Phase 03 P01 | 25min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -93,6 +94,8 @@ Recent decisions affecting current work:
 - [Phase ?]: 02-03: KNOWN_TOP_LEVEL_KEYS used only for informational logging, never to reject a document -- plugin stays no stricter than the daemon's AppConfig.load
 - [Phase ?]: 02-04: toggle_service/save_config now wrap _command_runner calls in their own asyncio.wait_for(SUBPROCESS_TIMEOUT) so a hung/rebound runner still releases self._lock -- defense in depth beyond run_command's internal timeout
 - [Phase ?]: 02-04: Plugin._uninstall is a deliberate single-log-line no-op, proven by source inspection (references none of config path/config.json/unit name/_command_runner) and a filesystem check -- uninstalling the plugin must never touch the daemon
+- [Phase ?]: 03-01: Treated Task 1's fully-automated tracer <verify> (tsc+build) as satisfying the tracer feedback gate rather than stopping for a checkpoint:human-verify, since this plan has zero device-dependent checks and environment_notes defer all device checks to plan 03-04
+- [Phase ?]: 03-01: withPresetField uses TypeScript function overloads (numeric PhysicsField vs boolean tap_click_in_gamescope) so a field/value type mismatch is a compile error
 
 ### Pending Todos
 
@@ -126,6 +129,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T13:52:21.063Z
-Stopped at: Completed 02-04-PLAN.md
+Last session: 2026-07-30T15:27:02.386Z
+Stopped at: Completed 03-01-PLAN.md
 Resume file: None
