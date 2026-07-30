@@ -117,6 +117,45 @@ _V1_GLOBAL_FIELDS = ("tick", "device_filter", "grab_in_gamescope",
                       "tap_max_duration", "tap_max_distance")
 
 
+def _apply_target_perms(tmp: str, target: str) -> None:
+    """Make `tmp` (a not-yet-replaced temp file) match the mode and
+    ownership `target` will be expected to have once `os.replace(tmp,
+    target)` lands -- applied BEFORE the replace so the file is never
+    observable through its final path with the wrong owner or mode
+    (gap G-01-5).
+
+    If `target` exists, `tmp` is chmod'd to its exact mode (masked to
+    the permission bits) and chown'd to its uid/gid -- preservation,
+    never a hardcoded default, so an owner who deliberately narrowed
+    config.json to 0600 keeps that. If `target` does not exist yet,
+    `tmp` gets mode 0644 and the uid/gid of `target`'s containing
+    directory, so a file a root-context writer creates fresh still
+    ends up owned by the directory's (deck) owner rather than root.
+
+    The chown call is best-effort: any OSError (PermissionError when
+    running unprivileged, which is every Mac test run and any daemon
+    invocation not running as root) is swallowed so the write still
+    completes with the correct mode. Do not gate this on euid --
+    attempting the call and tolerating failure keeps the same code
+    path running on the device and under test (T-01-05)."""
+    try:
+        st = os.stat(target)
+    except FileNotFoundError:
+        directory = os.path.dirname(os.path.abspath(target)) or "."
+        dir_st = os.stat(directory)
+        os.chmod(tmp, 0o644)
+        try:
+            os.chown(tmp, dir_st.st_uid, dir_st.st_gid)
+        except OSError:
+            pass
+    else:
+        os.chmod(tmp, st.st_mode & 0o777)
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except OSError:
+            pass
+
+
 def migrate_v1_to_v2(data: dict, path: str) -> dict:
     """Upgrade a parsed flat v1 config document to the v2 preset schema.
 
@@ -129,6 +168,11 @@ def migrate_v1_to_v2(data: dict, path: str) -> dict:
     atomic way. This is called from inside AppConfig.load, so migration
     is idempotent and self-healing on every daemon start rather than a
     one-shot script someone has to remember to run.
+
+    Both writes route through `_apply_target_perms` before the replace
+    (gap G-01-5): a root-context migration must not silently re-own
+    `path`/`path + ".v1.bak"` to root:root 0600, which would lock the
+    deck user out of the documented hand-edit + SIGHUP workflow (D-09).
     """
     directory = os.path.dirname(os.path.abspath(path)) or "."
 
@@ -140,6 +184,7 @@ def migrate_v1_to_v2(data: dict, path: str) -> dict:
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(raw)
+            _apply_target_perms(tmp, target)
             os.replace(tmp, target)
         except BaseException:
             try:
