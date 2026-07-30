@@ -730,6 +730,63 @@ class Plugin:
                 _log_error(f"install_daemon failed: {e}")
                 return {"ok": False, "error": str(e)}
 
+    async def uninstall_daemon(self) -> dict:
+        """D-50: the explicit, full-wipe way out -- stop + disable the
+        unit, remove the unit file, remove daemon_dir() including its
+        config.json. Serialized against toggle_service/save_config/
+        install_daemon on the same self._lock. Never raises across the
+        RPC boundary (D-13).
+
+        stop/disable/daemon-reload are non-fatal (systemd may legitimately
+        report a unit that's already gone) and collected into `warnings`
+        rather than aborting the wipe -- leaving ~/frickpad/ behind after
+        the owner asked to remove it would be worse than a stale-unit
+        warning. Absent unit file / absent daemon dir are both no-ops
+        (guarded by an existence check), so calling this when nothing is
+        installed still returns ok:true.
+
+        Deliberately does NOT touch kcminputrc_path() or the InputPlumber
+        config (D-51): the KDE entry is inert without the virtual mouse,
+        and the InputPlumber patch is reverted by SteamOS updates anyway
+        -- no root file surgery for zero user benefit. os.remove/
+        shutil.rmtree's only arguments are unit_file_path() and
+        daemon_dir(), never a value composed from RPC input or config
+        content (04-RESEARCH.md Pitfall 4)."""
+        async with self._lock:
+            try:
+                warnings = []
+
+                rc, out, err = await _run_command_with_timeout(
+                    SYSTEMCTL, "stop", UNIT, timeout=INSTALL_TIMEOUT
+                )
+                if rc != 0:
+                    warnings.append(err.strip() or f"systemctl stop {UNIT} failed")
+
+                rc, out, err = await _run_command_with_timeout(
+                    SYSTEMCTL, "disable", UNIT, timeout=INSTALL_TIMEOUT
+                )
+                if rc != 0:
+                    warnings.append(err.strip() or f"systemctl disable {UNIT} failed")
+
+                unit_path = unit_file_path()
+                if os.path.exists(unit_path):
+                    os.remove(unit_path)
+
+                rc, out, err = await _run_command_with_timeout(
+                    SYSTEMCTL, "daemon-reload", timeout=INSTALL_TIMEOUT
+                )
+                if rc != 0:
+                    warnings.append(err.strip() or "systemctl daemon-reload failed")
+
+                target = daemon_dir()
+                if os.path.isdir(target):
+                    shutil.rmtree(target)
+
+                return {"ok": True, "warnings": warnings}
+            except Exception as e:
+                _log_error(f"uninstall_daemon failed: {e}")
+                return {"ok": False, "error": str(e)}
+
     # The daemon is deliberately independent of Decky (PROJECT.md's core
     # architecture constraint: "инерция не должна умирать вместе с
     # оверлеем" -- inertia must not die with the overlay). It runs as its

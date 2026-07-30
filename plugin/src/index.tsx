@@ -63,6 +63,9 @@ const saveConfig = callable<[config: Record<string, unknown>], Result>("save_con
 // install_daemon takes no arguments; resolves once the daemon has been
 // copied, seeded, enabled and the (best-effort) KDE profile written (D-46).
 const installDaemon = callable<[], Result>("install_daemon");
+// uninstall_daemon takes no arguments; a full wipe -- unit stop+disable,
+// unit file removed, ~/frickpad/ (including config.json) removed (D-50).
+const uninstallDaemon = callable<[], Result>("uninstall_daemon");
 
 function Content() {
   const [state, setState] = useState<State | null>(null);
@@ -212,6 +215,22 @@ function Content() {
     // Never optimistic about the outcome -- the panel's transition to the
     // full control view comes from the backend's own next get_state()
     // truth (BCK-02), same as every other mutation here.
+    await refresh();
+  }
+
+  // Same shape as onInstallDaemon -- a deliberate, destructive action (D-50)
+  // gets the same "acts once, sees a result toast" treatment as install.
+  async function onUninstallDaemon() {
+    try {
+      const result = await uninstallDaemon();
+      if (!result.ok) {
+        toaster.toast({ title: "FrickPad", body: result.error ?? "uninstall failed" });
+      } else {
+        toaster.toast({ title: "FrickPad", body: "Daemon removed" });
+      }
+    } catch (e) {
+      toaster.toast({ title: "FrickPad", body: `uninstall_daemon RPC failed: ${String(e)}` });
+    }
     await refresh();
   }
 
@@ -550,6 +569,15 @@ function Content() {
               disabled={physicsControlsDisabled(activePreset)}
               onChange={onTapClickChange}
             />
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              description="Stops the service and removes ~/frickpad including your saved tuning."
+              onClick={onUninstallDaemon}
+            >
+              Uninstall daemon
+            </ButtonItem>
           </PanelSectionRow>
         </>
       )}
