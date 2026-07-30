@@ -64,7 +64,7 @@ Plans:
   4. Saving from the plugin writes `config.json` and the running daemon is applying the new physics about a second later, with no restart.
   5. Hammering the verbs (repeated toggles, many saves in a row) never freezes the Quick Access Menu or the other installed Decky plugins.
 
-**Plans**: 1/4 plans executed
+**Plans**: 2/4 plans executed
 
 Plans:
 **Wave 1**
@@ -73,7 +73,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 02-02-PLAN.md — Tracer: `get_state` end-to-end (manifest, build, root backend, QAM panel) + one-command deploy with staleness verdict
+- [x] 02-02-PLAN.md — Tracer: `get_state` end-to-end (manifest, build, root backend, QAM panel) + one-command deploy with staleness verdict
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -111,7 +111,7 @@ Phases execute in numeric order: 1 → 2 → 3
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Daemon config foundation | 4/4 | In Progress|  |
-| 2. Plugin backend and deploy loop | 1/4 | In Progress|  |
+| 2. Plugin backend and deploy loop | 2/4 | In Progress|  |
 | 3. QAM control panel | 0/TBD | Not started | - |
 
 ## Requirement Coverage

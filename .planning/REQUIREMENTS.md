@@ -12,11 +12,11 @@
 
 ### Plugin backend (BCK)
 
-- [ ] **BCK-01**: Plugin backend runs as root (`"flags": ["root"]`, `api_version: 1`) and exposes exactly 3 RPC verbs: `get_state`, `toggle_service`, `save_config`
-- [ ] **BCK-02**: `get_state` reports real daemon/service status (systemd state + current config), not optimistic UI state
+- [x] **BCK-01**: Plugin backend runs as root (`"flags": ["root"]`, `api_version: 1`) and exposes exactly 3 RPC verbs: `get_state`, `toggle_service`, `save_config`
+- [x] **BCK-02**: `get_state` reports real daemon/service status (systemd state + current config), not optimistic UI state
 - [ ] **BCK-03**: `toggle_service` starts/stops `ggglide.service` via systemctl
 - [ ] **BCK-04**: `save_config` writes config.json and delivers SIGHUP to the daemon
-- [ ] **BCK-05**: All subprocess/file operations are async (`asyncio.create_subprocess_exec` / executor) with timeouts — never block the shared plugin_loader event loop
+- [x] **BCK-05**: All subprocess/file operations are async (`asyncio.create_subprocess_exec` / executor) with timeouts — never block the shared plugin_loader event loop
 
 ### Plugin frontend (FRT)
 
@@ -29,8 +29,8 @@
 
 ### Deploy (DPL)
 
-- [ ] **DPL-01**: One-command plugin deploy: build on mac (pnpm/rollup), rsync to `~/homebrew/plugins/ggglide`, restart plugin_loader
-- [ ] **DPL-02**: Deploy detects staleness (version string in bundle/logs) so "not working" vs "not deployed" is distinguishable
+- [x] **DPL-01**: One-command plugin deploy: build on mac (pnpm/rollup), rsync to `~/homebrew/plugins/ggglide`, restart plugin_loader
+- [x] **DPL-02**: Deploy detects staleness (version string in bundle/logs) so "not working" vs "not deployed" is distinguishable
 
 ## v2 Requirements (deferred)
 
@@ -55,13 +55,13 @@
 | DMN-03 | Phase 1 | Complete |
 | DMN-04 | Phase 1 | Complete |
 | DMN-05 | Phase 1 | Complete |
-| BCK-01 | Phase 2 | Pending |
-| BCK-02 | Phase 2 | Pending |
+| BCK-01 | Phase 2 | Complete |
+| BCK-02 | Phase 2 | Complete |
 | BCK-03 | Phase 2 | Pending |
 | BCK-04 | Phase 2 | Pending |
-| BCK-05 | Phase 2 | Pending |
-| DPL-01 | Phase 2 | Pending |
-| DPL-02 | Phase 2 | Pending |
+| BCK-05 | Phase 2 | Complete |
+| DPL-01 | Phase 2 | Complete |
+| DPL-02 | Phase 2 | Complete |
 | FRT-01 | Phase 3 | Pending |
 | FRT-02 | Phase 3 | Pending |
 | FRT-03 | Phase 3 | Pending |
