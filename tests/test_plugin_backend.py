@@ -886,6 +886,41 @@ def test_install_daemon_patch_script_nonzero_rc_still_ok_true_with_warning(tmp_p
     assert (tmp_path / "frickpad.service").exists()
 
 
+def test_install_daemon_patch_script_rc_2_ambiguous_still_ok_true_with_clear_warning(
+    tmp_path, monkeypatch
+):
+    """WR-01: an ambiguous InputPlumber write-mode result (rc 2) during
+    install must be treated the same way a non-zero rc already is --
+    best-effort, non-fatal, folded into `warnings` -- an install that
+    otherwise succeeded (unit installed, service enabled) must not be
+    reported as a failure just because this last, best-effort step
+    couldn't confirm the touchpad-unblock patch. The warning text itself
+    must be the clear, non-generic ambiguous message, not a stderr-derived
+    "exited non-zero" fallback."""
+    payload = _make_fake_payload(tmp_path)
+    (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")
+    _set_install_env(monkeypatch, tmp_path, payload)
+    fake = _RecordingRunner(results=[
+        (0, "", ""),  # daemon-reload
+        (0, "", ""),  # enable --now
+        (0, "", ""),  # kwriteconfig6 (KDE flat-profile step)
+        (2, "ambiguous ...", ""),  # the InputPlumber patch call
+    ])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.install_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert result["warnings"]
+    assert any("drifted" in w and "manual" in w for w in result["warnings"])
+    daemon_dir = tmp_path / "daemon"
+    assert (daemon_dir / "frickpad" / "glide.py").exists()
+    assert (tmp_path / "frickpad.service").exists()
+
+
 def test_install_daemon_enable_failure_returns_ok_false_with_stderr_not_raises(tmp_path, monkeypatch):
     payload = _make_fake_payload(tmp_path)
     _set_install_env(monkeypatch, tmp_path, payload)
@@ -1060,6 +1095,36 @@ def test_fix_touchpad_rc_1_returns_ok_false_with_stderr(tmp_path, monkeypatch):
     result = asyncio.run(run())
     assert result["ok"] is False
     assert "patch failed on device" in result["error"]
+
+
+def test_fix_touchpad_rc_2_returns_ok_false_with_clear_ambiguous_message(tmp_path, monkeypatch):
+    """WR-01: device/patch-inputplumber.py's write mode now returns rc 2
+    (mirroring --check's ambiguous contract) instead of silently
+    succeeding when the drifted-format-but-possibly-still-blocked case is
+    hit -- nothing is written to the config in that case, so fix_touchpad
+    must report ok:False with a clear, non-generic message rather than
+    ok:True, otherwise the frontend would toast "Touchpad unblocked" for a
+    repair that changed nothing on disk (the exact bug this finding
+    flagged)."""
+    payload = _make_fake_payload(tmp_path)
+    (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(payload))
+    # rc 2, empty stderr -- matches the real script, which only ever
+    # prints the ambiguous-case message to stdout, never stderr.
+    fake = _RecordingRunner(results=[(2, "ambiguous ...", "")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.fix_touchpad()
+
+    result = asyncio.run(run())
+    assert result["ok"] is False
+    assert "drifted" in result["error"]
+    assert "manual" in result["error"]
+    # Must not fall back to the generic "exited non-zero" message that an
+    # empty stderr would otherwise produce.
+    assert "exited non-zero" not in result["error"]
 
 
 # --- uninstall_daemon: full wipe, system tweaks left alone (Phase 4, D-50/D-51) ---
