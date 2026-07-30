@@ -112,18 +112,26 @@ def main() -> int:
         print("blocked")
         return 1
 
+    # Write-mode rc contract (WR-01, mirrors --check's 3-value contract
+    # above): 0 -- confirmed patched, wrote the file (or hardware without a
+    # profile, handled above). 2 -- ambiguous: PATTERN matched zero
+    # touchpad-block entries, but the loose secondary probe still sees a
+    # blocked:true/Touchpad fragment -- nothing was written, and the caller
+    # (plugin/main.py's _run_inputplumber_patch) must NOT treat this as a
+    # successful fix; it must surface it as a failure/warning so a repair
+    # action never claims to have unblocked a touchpad it never touched.
     src = open(CONF).read()
     out, n_block, n_target = compute_patch(src)
     if n_block == 0 and n_target == 0:
         if _looks_still_blocked_but_unrecognized(src):
             print(
-                "already patched — nothing to change (WARNING: a "
-                "blocked:true/Touchpad fragment is still present but "
-                "PATTERN did not match it -- config format may have "
-                "drifted, verify manually)"
+                "ambiguous (WARNING: a blocked:true/Touchpad fragment is "
+                "still present but PATTERN did not match it -- config "
+                "format may have drifted; nothing was written, manual "
+                "check required)"
             )
-        else:
-            print("already patched — nothing to change")
+            return 2
+        print("already patched — nothing to change")
         return 0
     if not os.path.exists(BACKUP):
         shutil.copy(CONF, BACKUP)

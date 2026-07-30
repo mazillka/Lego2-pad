@@ -632,8 +632,17 @@ async def _run_inputplumber_patch(plugin_dir: str) -> str | None:
     (T-04-07). Runs it in its default (write) mode via list-form argv
     under PATCH_TIMEOUT. Returns None on rc 0 (patched, or already-patched,
     or a clean "absent" skip on hardware without the Legion InputPlumber
-    profile -- the script itself exits 0 for all three). Returns a warning
-    string carrying stderr on any non-zero rc. Wrapped in try/except
+    profile -- the script itself exits 0 for all three). Returns a
+    distinct, human-readable warning string on rc 2 (WR-01: write mode's
+    "ambiguous" case -- PATTERN matched zero touchpad-block entries but the
+    loose secondary probe still sees a blocked:true/Touchpad fragment, so
+    the script wrote nothing). This must never fall through to the
+    generic non-zero branch below, whose message is built from stderr --
+    the script only ever prints the ambiguous case to stdout, so letting
+    it fall through would produce a generic, unhelpful "exited non-zero"
+    message instead of telling the owner the config format changed and
+    the touchpad was NOT actually unblocked. Returns a warning string
+    carrying stderr on any other non-zero rc. Wrapped in try/except
     OSError for the same reason the KDE step is: a missing interpreter
     must not raise out of the caller."""
     script = os.path.join(payload_dir(plugin_dir), "patch-inputplumber.py")
@@ -645,6 +654,13 @@ async def _run_inputplumber_patch(plugin_dir: str) -> str | None:
         )
     except OSError as e:
         return f"InputPlumber patch skipped: {e}"
+    if rc == 2:
+        return (
+            "InputPlumber patch could not verify the fix: the touchpad "
+            "block config's file format appears to have drifted from "
+            "what this script recognizes, so nothing was changed and the "
+            "touchpad may still be blocked -- manual check required"
+        )
     if rc != 0:
         return f"InputPlumber patch failed: {err.strip() or 'exited non-zero'}"
     return None

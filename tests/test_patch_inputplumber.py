@@ -228,20 +228,24 @@ def test_write_path_on_already_patched_config_is_a_noop(conf, recording_run, mon
     assert recording_run.calls == []
 
 
-def test_write_path_on_drifted_format_still_blocked_prints_distinct_warning(
+def test_write_path_on_drifted_format_still_blocked_returns_2_and_writes_nothing(
     conf, recording_run, capsys, monkeypatch
 ):
-    """WR-04: same distinct-warning requirement as the --check path, for
-    the write path's own "already patched — nothing to change" no-op
-    branch."""
+    """WR-01: the write path's ambiguous no-op must signal a distinct rc
+    (2, mirroring --check's contract) rather than silently returning 0 --
+    plugin/main.py's _run_inputplumber_patch depends on this rc to avoid
+    reporting fix_touchpad as a successful repair when nothing was
+    actually written."""
     path = conf(DRIFTED_FORMAT_STILL_BLOCKED_FIXTURE)
     monkeypatch.setattr(patch_inputplumber.sys, "argv", ["patch-inputplumber.py"])
     original = path.read_bytes()
     rc = patch_inputplumber.main()
     out = capsys.readouterr().out
-    assert rc == 0
+    assert rc == 2
     assert path.read_bytes() == original
+    assert not Path(patch_inputplumber.BACKUP).exists()
     assert recording_run.calls == []
+    assert "ambiguous" in out
     assert "WARNING" in out
     assert "format may have drifted" in out
 
