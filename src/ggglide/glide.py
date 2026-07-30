@@ -495,19 +495,27 @@ class Glider(threading.Thread):
 
 
 class GrabWatcher(threading.Thread):
-    """Holds EVIOCGRAB on the touchpad while gamescope (Game Mode) is running.
+    """Holds EVIOCGRAB on the touchpad while gamescope (Game Mode) is running
+    AND grab_in_gamescope is enabled in the live config.
 
     In Game Mode Steam drives the cursor from the controller's hidraw
     stream; gamescope reading the raw evdev touchpad in parallel produces
     doubled input. Grabbing hides the node from gamescope's libinput while
     our own reader (same fd) keeps receiving events. On the desktop the
     grab is released so libinput/KWin handle the touchpad normally.
+
+    Started unconditionally in run_daemon (like ModeWatcher) and reads
+    holder.get().grab_in_gamescope on every poll rather than a snapshot
+    taken at construction time, so a SIGHUP reload that flips the setting
+    takes effect within one POLL interval without a daemon restart (WR-02).
     """
 
     POLL = 2.0
 
-    def __init__(self):
+    def __init__(self, holder: ConfigHolder, probe=gamescope_running):
         super().__init__(daemon=True, name="grab-watcher")
+        self._holder = holder
+        self._probe = probe
         self._lock = threading.Lock()
         self._fd: int | None = None
         self._grabbed = False
@@ -517,20 +525,26 @@ class GrabWatcher(threading.Thread):
             self._fd = fd
             self._grabbed = False  # fresh fd starts ungrabbed
 
+    def _poll_once(self) -> None:
+        """One poll's worth of work, extracted so tests can drive it
+        directly instead of starting the thread and sleeping through the
+        real POLL cadence (mirrors ModeWatcher's _observe)."""
+        want = self._holder.get().grab_in_gamescope and self._probe()
+        with self._lock:
+            fd = self._fd
+            if fd is not None and want != self._grabbed:
+                try:
+                    fcntl.ioctl(fd, evdev.EVIOCGRAB, 1 if want else 0)
+                    self._grabbed = want
+                    log.info("touchpad grab %s (gamescope %s)",
+                             "acquired" if want else "released",
+                             "running" if want else "gone")
+                except OSError as e:
+                    log.warning("grab toggle failed: %s", e)
+
     def run(self) -> None:
         while True:
-            want = gamescope_running()
-            with self._lock:
-                fd = self._fd
-                if fd is not None and want != self._grabbed:
-                    try:
-                        fcntl.ioctl(fd, evdev.EVIOCGRAB, 1 if want else 0)
-                        self._grabbed = want
-                        log.info("touchpad grab %s (gamescope %s)",
-                                 "acquired" if want else "released",
-                                 "running" if want else "gone")
-                    except OSError as e:
-                        log.warning("grab toggle failed: %s", e)
+            self._poll_once()
             time.sleep(self.POLL)
 
 
@@ -661,17 +675,20 @@ def run_daemon(holder: ConfigHolder) -> int:
     with VirtualMouse() as mouse:
         glider = Glider(mouse, holder)
         glider.start()
-        watcher = None
-        if holder.get().grab_in_gamescope:
-            watcher = GrabWatcher()
-            watcher.start()
+        # GrabWatcher starts unconditionally (like ModeWatcher below) and
+        # reads holder.get().grab_in_gamescope live on every poll, so a
+        # SIGHUP reload that flips the setting takes effect without a
+        # daemon restart (WR-02) -- it no longer needs a snapshot taken
+        # here before the main loop begins.
+        watcher = GrabWatcher(holder)
+        watcher.start()
         # ModeWatcher starts unconditionally, with no dependence on
         # grab_in_gamescope: on this device gamescope itself consumes the
         # raw touchpad for its own cursor, so grab_in_gamescope stays false
         # by default -- gating auto-switching on that setting the way
-        # GrabWatcher is gated would leave DMN-04 silently dead in exactly
-        # the device's expected configuration (RESEARCH.md Pitfall 1;
-        # T-01-23).
+        # GrabWatcher used to be gated would leave DMN-04 silently dead in
+        # exactly the device's expected configuration (RESEARCH.md
+        # Pitfall 1; T-01-23).
         mode_watcher = ModeWatcher(holder)
         mode_watcher.start()
         while True:
@@ -693,14 +710,12 @@ def run_daemon(holder: ConfigHolder) -> int:
                 if not grabbed:
                     log.warning("device is EVIOCGRAB'd by another process; "
                                 "we still read, but events may not flow")
-                if watcher is not None:
-                    watcher.set_fd(fd)
+                watcher.set_fd(fd)
                 read_loop(fd, glider, mouse, holder)
             except OSError as e:
                 log.warning("device lost (%s); rescanning in 1s", e)
             finally:
-                if watcher is not None:
-                    watcher.set_fd(None)
+                watcher.set_fd(None)
                 glider.cancel()
                 os.close(fd)
             time.sleep(1.0)
