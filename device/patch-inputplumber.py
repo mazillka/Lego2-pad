@@ -46,6 +46,28 @@ def compute_patch(src: str) -> tuple[str, int, int]:
     return out, n_block, n_target
 
 
+def _looks_still_blocked_but_unrecognized(src: str) -> bool:
+    """WR-04: PATTERN requires an exact literal shape (indentation, comment
+    lines, key order) around the touchpad block entry. If a future
+    SteamOS/InputPlumber release reformats that entry without changing its
+    *meaning* (e.g. reorders `blocked`/`unique`, adds a blank line),
+    `compute_patch` returns n_block == 0 -- indistinguishable, by that
+    count alone, from the genuinely-already-patched case.
+
+    This is a deliberately loose, format-tolerant secondary probe: it
+    flags a `blocked: true` line within a bounded distance of a
+    `Touchpad`-naming evdev matcher, regardless of exact whitespace,
+    comment placement, or key order. It is NEVER used to decide whether to
+    patch or to report "blocked" -- only to let callers log a distinct
+    warning instead of silently claiming "patched" when the exact-match
+    regex simply failed to recognize a reformatted-but-still-blocking
+    entry (04-RESEARCH.md / VERIFY-phase-04.md Check 7's flagged risk)."""
+    return bool(re.search(
+        r"blocked:\s*true[\s\S]{0,300}?Touchpad|Touchpad[\s\S]{0,300}?blocked:\s*true",
+        src,
+    ))
+
+
 def main() -> int:
     check = "--check" in sys.argv[1:]
 
@@ -60,6 +82,20 @@ def main() -> int:
         src = open(CONF).read()
         _out, n_block, n_target = compute_patch(src)
         if n_block == 0 and n_target == 0:
+            if _looks_still_blocked_but_unrecognized(src):
+                # Same exit code / "patched" keyword as the confirmed case
+                # (device-side callers key off rc, not stdout text -- see
+                # plugin/main.py's _check_touchpad_blocked), but a distinct,
+                # greppable WARNING string so a device-side `journalctl`
+                # grep can tell "confirmed patched" apart from "regex
+                # didn't recognize this file's format" (WR-04).
+                print(
+                    "patched (WARNING: PATTERN matched zero touchpad-block "
+                    "entries, but a blocked:true/Touchpad fragment is still "
+                    "present -- config format may have drifted; this is "
+                    "unverified, not a confirmed patch)"
+                )
+                return 0
             print("patched")
             return 0
         print("blocked")
@@ -68,7 +104,15 @@ def main() -> int:
     src = open(CONF).read()
     out, n_block, n_target = compute_patch(src)
     if n_block == 0 and n_target == 0:
-        print("already patched — nothing to change")
+        if _looks_still_blocked_but_unrecognized(src):
+            print(
+                "already patched — nothing to change (WARNING: a "
+                "blocked:true/Touchpad fragment is still present but "
+                "PATTERN did not match it -- config format may have "
+                "drifted, verify manually)"
+            )
+        else:
+            print("already patched — nothing to change")
         return 0
     if not os.path.exists(BACKUP):
         shutil.copy(CONF, BACKUP)

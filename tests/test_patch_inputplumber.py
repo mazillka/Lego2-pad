@@ -48,6 +48,28 @@ target:
   - keyboard
 """
 
+# Same meaning as UNPATCHED_FIXTURE's block entry (touchpad still blocked),
+# but with `blocked`/`unique` reordered -- PATTERN requires that exact key
+# order, so this format-drifted-but-still-blocking shape yields n_block == 0
+# just like a genuinely-already-patched file (WR-04's flagged risk). The
+# `- touchpad` target line is deliberately already absent so n_target == 0
+# too, reproducing the exact "both counts zero" ambiguity the warning logic
+# has to resolve.
+DRIFTED_FORMAT_STILL_BLOCKED_FIXTURE = """\
+input:
+  devices:
+  # Block all evdev touchpads
+  - group: mouse
+    unique: false
+    blocked: true
+    evdev:
+      name: .{*Touchpad}.
+      phys: something
+target:
+  - gamepad
+  - keyboard
+"""
+
 
 @pytest.fixture
 def conf(tmp_path, monkeypatch):
@@ -133,6 +155,24 @@ def test_check_mode_records_zero_subprocess_calls(conf, recording_run, monkeypat
     assert recording_run.calls == []
 
 
+def test_check_mode_on_drifted_format_still_blocked_prints_distinct_warning(
+    conf, recording_run, capsys, monkeypatch
+):
+    """WR-04: PATTERN not recognizing a reformatted-but-still-blocking entry
+    must be logged distinctly from a genuinely-already-patched file, even
+    though the rc/return-value contract (0, "patched") stays unchanged for
+    existing callers."""
+    conf(DRIFTED_FORMAT_STILL_BLOCKED_FIXTURE)
+    monkeypatch.setattr(patch_inputplumber.sys, "argv", ["patch-inputplumber.py", "--check"])
+    rc = patch_inputplumber.main()
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "patched" in out
+    assert "WARNING" in out
+    assert "format may have drifted" in out
+    assert recording_run.calls == []
+
+
 def test_check_mode_missing_conf_returns_0_and_prints_absent(
     tmp_path, monkeypatch, recording_run, capsys
 ):
@@ -186,6 +226,24 @@ def test_write_path_on_already_patched_config_is_a_noop(conf, recording_run, mon
     assert recording_run.calls == []
 
 
+def test_write_path_on_drifted_format_still_blocked_prints_distinct_warning(
+    conf, recording_run, capsys, monkeypatch
+):
+    """WR-04: same distinct-warning requirement as the --check path, for
+    the write path's own "already patched — nothing to change" no-op
+    branch."""
+    path = conf(DRIFTED_FORMAT_STILL_BLOCKED_FIXTURE)
+    monkeypatch.setattr(patch_inputplumber.sys, "argv", ["patch-inputplumber.py"])
+    original = path.read_bytes()
+    rc = patch_inputplumber.main()
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert path.read_bytes() == original
+    assert recording_run.calls == []
+    assert "WARNING" in out
+    assert "format may have drifted" in out
+
+
 # --- compute_patch (pure helper) -------------------------------------------
 
 
@@ -202,3 +260,32 @@ def test_compute_patch_on_patched_fixture_reports_zero_counts():
     assert n_block == 0
     assert n_target == 0
     assert out == PATCHED_FIXTURE
+
+
+def test_compute_patch_on_drifted_format_also_reports_zero_counts():
+    """Confirms the drifted fixture actually reproduces PATTERN's
+    false-negative failure mode (n_block == 0) rather than accidentally
+    still matching -- the premise WR-04's warning logic depends on."""
+    out, n_block, n_target = patch_inputplumber.compute_patch(
+        DRIFTED_FORMAT_STILL_BLOCKED_FIXTURE
+    )
+    assert n_block == 0
+    assert n_target == 0
+    assert out == DRIFTED_FORMAT_STILL_BLOCKED_FIXTURE
+
+
+# --- _looks_still_blocked_but_unrecognized (WR-04) -------------------------
+
+
+def test_looks_still_blocked_but_unrecognized_false_on_genuinely_patched():
+    assert patch_inputplumber._looks_still_blocked_but_unrecognized(PATCHED_FIXTURE) is False
+
+
+def test_looks_still_blocked_but_unrecognized_true_on_unpatched():
+    assert patch_inputplumber._looks_still_blocked_but_unrecognized(UNPATCHED_FIXTURE) is True
+
+
+def test_looks_still_blocked_but_unrecognized_true_on_drifted_format():
+    assert patch_inputplumber._looks_still_blocked_but_unrecognized(
+        DRIFTED_FORMAT_STILL_BLOCKED_FIXTURE
+    ) is True
