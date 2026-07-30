@@ -240,6 +240,12 @@ async def _make_plugin():
     both)."""
     p = plugin.Plugin()
     p._lock = asyncio.Lock()
+    # A deliberately non-existent directory: get_state's
+    # _check_touchpad_blocked(self._plugin_dir) call resolves
+    # payload_dir(...)/patch-inputplumber.py against this and finds it
+    # absent, returning False without any subprocess call -- harmless
+    # default for every test that doesn't care about touchpad_blocked.
+    p._plugin_dir = "/nonexistent-plugin-dir-for-tests"
     return p
 
 
@@ -861,6 +867,103 @@ def test_get_state_present_daemon_dir_reports_installed_true(tmp_path, monkeypat
     assert result["ok"] is True
     assert result["installed"] is True
     assert result["config"] == _example_config()
+
+
+# --- _check_touchpad_blocked (Phase 4 Plan 2, D-47) ---
+
+
+def test_check_touchpad_blocked_rc_1_is_true(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(payload))
+    fake = _RecordingRunner(results=[(1, "", "")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    result = asyncio.run(plugin._check_touchpad_blocked("/some/plugin/dir"))
+    assert result is True
+    assert len(fake.calls) == 1
+    argv = fake.calls[0]
+    assert argv[-1] == "--check"
+    assert argv[0].startswith("/")
+
+
+def test_check_touchpad_blocked_rc_0_is_false(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(payload))
+    fake = _RecordingRunner(results=[(0, "", "")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    result = asyncio.run(plugin._check_touchpad_blocked("/some/plugin/dir"))
+    assert result is False
+
+
+def test_check_touchpad_blocked_missing_script_is_false_no_call(tmp_path, monkeypatch):
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(tmp_path / "does-not-exist"))
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    result = asyncio.run(plugin._check_touchpad_blocked("/some/plugin/dir"))
+    assert result is False
+    assert fake.calls == []
+
+
+# --- get_state carries touchpad_blocked (Phase 4 Plan 2, D-47) ---
+
+
+def test_get_state_carries_touchpad_blocked_when_not_installed(tmp_path, monkeypatch):
+    monkeypatch.setenv(plugin.DAEMON_DIR_ENV, str(tmp_path / "does-not-exist"))
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(tmp_path / "no-payload-here"))
+
+    async def fake_run_command(*argv, timeout=None):
+        return (0, "ActiveState=inactive\nSubState=dead\nUnitFileState=disabled\nMainPID=0\n", "")
+
+    monkeypatch.setattr(plugin, "run_command", fake_run_command)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(tmp_path / "config.json")
+        p._version = "test"
+        return await p.get_state()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert result["installed"] is False
+    assert "touchpad_blocked" in result
+
+
+# --- fix_touchpad (Phase 4 Plan 2, D-47) ---
+
+
+def test_fix_touchpad_rc_0_returns_ok_true(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(payload))
+    fake = _RecordingRunner(results=[(0, "", "")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.fix_touchpad()
+
+    result = asyncio.run(run())
+    assert result == {"ok": True}
+
+
+def test_fix_touchpad_rc_1_returns_ok_false_with_stderr(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(payload))
+    fake = _RecordingRunner(results=[(1, "", "patch failed on device")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.fix_touchpad()
+
+    result = asyncio.run(run())
+    assert result["ok"] is False
+    assert "patch failed on device" in result["error"]
 
 
 # --- uninstall_daemon: full wipe, system tweaks left alone (Phase 4, D-50/D-51) ---

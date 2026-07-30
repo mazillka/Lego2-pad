@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { callable, toaster, definePlugin } from "@decky/api";
 import { PanelSection, PanelSectionRow, ToggleField, SliderField, DropdownItem, ButtonItem, staticClasses } from "@decky/ui";
-import { FaWind } from "react-icons/fa";
+import { FaMousePointer } from "react-icons/fa";
 
 import { VERSION } from "./version";
 import {
@@ -46,6 +46,10 @@ type State = {
   service?: ServiceState;
   config?: ConfigDoc;
   error?: string;
+  // D-47: computed independently of `installed` -- the InputPlumber block
+  // exists whether or not a daemon is present, so this can be true in
+  // either panel view.
+  touchpad_blocked?: boolean;
 };
 
 // Shared shape for the mutating verbs -- all resolve rather than throw
@@ -66,6 +70,9 @@ const installDaemon = callable<[], Result>("install_daemon");
 // uninstall_daemon takes no arguments; a full wipe -- unit stop+disable,
 // unit file removed, ~/frickpad/ (including config.json) removed (D-50).
 const uninstallDaemon = callable<[], Result>("uninstall_daemon");
+// fix_touchpad takes no arguments; re-runs the InputPlumber unblock patch
+// (D-47) -- the same script install_daemon's final step invokes.
+const fixTouchpad = callable<[], Result>("fix_touchpad");
 
 function Content() {
   const [state, setState] = useState<State | null>(null);
@@ -234,6 +241,23 @@ function Content() {
     await refresh();
   }
 
+  // Same shape as onInstallDaemon/onUninstallDaemon -- a deliberate,
+  // one-tap repair action (D-47) gets its own result toast, unlike the
+  // silent-on-success mutation handlers below.
+  async function onFixTouchpad() {
+    try {
+      const result = await fixTouchpad();
+      if (!result.ok) {
+        toaster.toast({ title: "FrickPad", body: result.error ?? "fix failed" });
+      } else {
+        toaster.toast({ title: "FrickPad", body: "Touchpad unblocked" });
+      }
+    } catch (e) {
+      toaster.toast({ title: "FrickPad", body: `fix_touchpad RPC failed: ${String(e)}` });
+    }
+    await refresh();
+  }
+
   async function doSave(doc: ConfigDoc) {
     // D-32: silent on success -- a successful debounced slider save
     // produces no toast, only a failure does. Toast spam during a
@@ -380,6 +404,27 @@ function Content() {
     return typeof value === "boolean" ? value : DEFAULT_PRESET.tap_click_in_gamescope;
   }
 
+  // D-47: shared fragment for both views -- a blocked touchpad means
+  // inertia is silently dead, so it renders above every other row
+  // including the Install button/status line. Gated on a strict ===
+  // true check (like `installed === false` above) so neither the
+  // pre-first-fetch `state === null` nor an absent field renders it.
+  const touchpadBanner = state?.touchpad_blocked === true && (
+    <>
+      <PanelSectionRow>
+        <div>Touchpad blocked by InputPlumber</div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={onFixTouchpad}>
+          Fix touchpad
+        </ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <div>A SteamOS update re-applied the block. This re-runs the unblock patch.</div>
+      </PanelSectionRow>
+    </>
+  );
+
   // D-44: install-only view. Rendered instead of the full control panel
   // whenever the backend reports no daemon on disk -- exactly three rows
   // (status line, Install button, hint), no sliders, no dropdowns, no
@@ -390,6 +435,7 @@ function Content() {
   if (state?.installed === false) {
     return (
       <PanelSection title="FrickPad">
+        {touchpadBanner}
         <PanelSectionRow>
           <div>Daemon not installed · v{version}</div>
         </PanelSectionRow>
@@ -410,6 +456,7 @@ function Content() {
 
   return (
     <PanelSection title="FrickPad">
+      {touchpadBanner}
       <PanelSectionRow>
         <ToggleField
           label="Inertia"
@@ -597,6 +644,6 @@ export default definePlugin(() => {
     name: "FrickPad",
     titleView: <div className={staticClasses.Title}>FrickPad</div>,
     content: <Content />,
-    icon: <FaWind />,
+    icon: <FaMousePointer />,
   };
 });

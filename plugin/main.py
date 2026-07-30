@@ -614,6 +614,30 @@ async def _run_inputplumber_patch(plugin_dir: str) -> str | None:
     return None
 
 
+async def _check_touchpad_blocked(plugin_dir: str) -> bool:
+    """D-47: read-only detection of the re-blocked touchpad state, used by
+    get_state so the panel can surface the Fix touchpad banner regardless
+    of whether the daemon is installed. Resolves the same staged script
+    _run_inputplumber_patch uses and runs it in --check mode under
+    SUBPROCESS_TIMEOUT (a single file read plus two regex passes -- it
+    does not need PATCH_TIMEOUT's longer budget). Maps the script's rc 1
+    ("blocked") to True; everything else -- rc 0 ("patched"/"absent"), a
+    missing script, or a failed call -- maps to False, since an
+    undetectable state must not nag the user with a repair banner
+    (T-04-10). Never re-implements the patch regex: the exit code is the
+    whole contract (04-RESEARCH.md "Don't Hand-Roll")."""
+    script = os.path.join(payload_dir(plugin_dir), "patch-inputplumber.py")
+    if not os.path.exists(script):
+        return False
+    try:
+        rc, out, err = await _run_command_with_timeout(
+            PYTHON3, script, "--check", timeout=SUBPROCESS_TIMEOUT
+        )
+    except OSError:
+        return False
+    return rc == 1
+
+
 # --- Plugin class (decky-touching) ---------------------------------------
 
 
@@ -621,8 +645,8 @@ class Plugin:
     async def _main(self) -> None:
         self._lock = asyncio.Lock()
         self._config_path = config_path()
-        plugin_dir = os.path.dirname(os.path.abspath(__file__))
-        self._version = read_version(plugin_dir)
+        self._plugin_dir = os.path.dirname(os.path.abspath(__file__))
+        self._version = read_version(self._plugin_dir)
         # Single-line, no interior newline -- deploy-plugin.sh's staleness
         # grep depends on this exact shape (D-20/D-22).
         _log_info(f"frickpad plugin backend starting, version={self._version}")
@@ -644,17 +668,24 @@ class Plugin:
         3). read_config only runs when installed is true: before install
         there is no config.json to read, and calling read_config
         unconditionally would turn its FileNotFoundError into an ok:false
-        response instead of the pre-install install-only view (D-44)."""
+        response instead of the pre-install install-only view (D-44).
+
+        `touchpad_blocked` is computed unconditionally -- not gated on
+        `installed` -- because the InputPlumber block exists whether or
+        not a daemon is present, so the Fix touchpad banner must render
+        in both panel views (D-47)."""
         try:
             installed = os.path.isdir(daemon_dir())
             service = await get_service_status()
             config = read_config(self._config_path) if installed else None
+            touchpad_blocked = await _check_touchpad_blocked(self._plugin_dir)
             return {
                 "ok": True,
                 "installed": installed,
                 "version": self._version,
                 "service": service,
                 "config": config,
+                "touchpad_blocked": touchpad_blocked,
             }
         except Exception as e:
             _log_error(f"get_state failed: {e}")
@@ -681,6 +712,27 @@ class Plugin:
                 return {"ok": True}
             except Exception as e:
                 _log_error(f"toggle_service failed: {e}")
+                return {"ok": False, "error": str(e)}
+
+    async def fix_touchpad(self) -> dict:
+        """D-47: the one-tap repair for a SteamOS update having re-blocked
+        the touchpad. Runs the same vendored script install_daemon's
+        sixth step uses, via the shared _run_inputplumber_patch call site
+        -- the install path and the repair path can never diverge
+        (key_links). Serialized against toggle_service/save_config/
+        install_daemon/uninstall_daemon on the same self._lock. Unlike
+        install_daemon's best-effort treatment of this same step, here a
+        patch failure *is* the outcome the owner asked about, so it is
+        reported as an error rather than folded into a warnings list.
+        Never raises across the RPC boundary (D-13)."""
+        async with self._lock:
+            try:
+                warning = await _run_inputplumber_patch(self._plugin_dir)
+                if warning:
+                    return {"ok": False, "error": warning}
+                return {"ok": True}
+            except Exception as e:
+                _log_error(f"fix_touchpad failed: {e}")
                 return {"ok": False, "error": str(e)}
 
     async def save_config(self, config: dict) -> dict:
