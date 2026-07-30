@@ -5,7 +5,11 @@ import { FaWind } from "react-icons/fa";
 
 import { VERSION } from "./version";
 
-type ServiceState = { active: boolean; enabled: boolean; pid: number };
+// `error` is present when the underlying `systemctl show` call itself
+// failed (rc != 0) -- get_state still resolves with ok:true in that
+// case (D-13), so this field is the only signal distinguishing "query
+// failed" from a genuinely inactive service (WR-05).
+type ServiceState = { active: boolean; enabled: boolean; pid: number; error?: string };
 
 type State = {
   ok: boolean;
@@ -45,6 +49,9 @@ function Content() {
       if (!result.ok) {
         toaster.toast({ title: "ggglide", body: result.error ?? "get_state failed" });
         return;
+      }
+      if (result.service?.error) {
+        toaster.toast({ title: "ggglide", body: `service query failed: ${result.service.error}` });
       }
       setState(result);
     } catch (e) {
@@ -98,6 +105,11 @@ function Content() {
           service: {state?.service ? `active=${state.service.active} enabled=${state.service.enabled} pid=${state.service.pid}` : "-"}
         </div>
       </PanelSectionRow>
+      {state?.service?.error && (
+        <PanelSectionRow>
+          <div>service query failed: {state.service.error}</div>
+        </PanelSectionRow>
+      )}
       <PanelSectionRow>
         <ButtonItem layout="below" onClick={refresh}>
           Refresh state
