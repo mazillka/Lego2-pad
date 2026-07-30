@@ -37,3 +37,19 @@ def test_pack_roundtrip():
 def test_negative_value_roundtrip():
     raw = evdev.pack_event(0.0, evdev.EV_REL, evdev.REL_Y, -32768)
     assert evdev.parse_events(raw)[0].value == -32768
+
+
+def test_ioctl_numbers_match_kernel_headers():
+    # Known-good values computed from linux/input.h and linux/uinput.h macros
+    assert evdev.EVIOCGRAB == 0x40044590
+    assert evdev.eviocgname(256) == 0x81004506
+    assert evdev.eviocgbit(evdev.EV_KEY, 96) == 0x80604521
+    # uinput numbers, used in Task 5
+    assert evdev.ioc(evdev.IOC_WRITE, "U", 100, 4) == 0x40045564  # UI_SET_EVBIT
+    assert evdev.ioc(0, "U", 1, 0) == 0x00005501  # UI_DEV_CREATE
+
+
+def test_decode_bits():
+    # bit 0 and bit 9 set: bytes 0b00000001, 0b00000010
+    assert evdev.decode_bits(bytes([0b00000001, 0b00000010])) == {0, 9}
+    assert evdev.decode_bits(b"\x00\x00") == set()

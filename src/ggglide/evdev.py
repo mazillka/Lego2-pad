@@ -61,3 +61,32 @@ def pack_event(ts: float, type_: int, code: int, value: int) -> bytes:
     sec = int(ts)
     usec = int(round((ts - sec) * 1_000_000))
     return struct.pack(EVENT_FORMAT, sec, usec, type_, code, value)
+
+
+# ----- ioctl plumbing (Linux _IOC macro) -----
+IOC_WRITE = 1
+IOC_READ = 2
+
+
+def ioc(dir_: int, type_: str, nr: int, size: int) -> int:
+    return (dir_ << 30) | (size << 16) | (ord(type_) << 8) | nr
+
+
+def eviocgname(length: int) -> int:
+    return ioc(IOC_READ, "E", 0x06, length)
+
+
+def eviocgbit(ev_type: int, length: int) -> int:
+    return ioc(IOC_READ, "E", 0x20 + ev_type, length)
+
+
+EVIOCGRAB = ioc(IOC_WRITE, "E", 0x90, 4)
+
+
+def decode_bits(buf: bytes) -> set[int]:
+    bits = set()
+    for byte_idx, byte in enumerate(buf):
+        for bit in range(8):
+            if byte & (1 << bit):
+                bits.add(byte_idx * 8 + bit)
+    return bits
