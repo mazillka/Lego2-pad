@@ -206,6 +206,16 @@ def _default_mode_presets() -> dict:
     return {"desktop": None, "gamescope": None}
 
 
+def _default_presets() -> dict:
+    """"custom1".."custom3" seeded from DEFAULT_PRESET -- mirrors what
+    AppConfig.load(None) and load_or_default's exception fallback already
+    build, so a bare AppConfig() satisfies the invariant .preset() relies
+    on (self.presets always has all three custom slots) instead of being
+    a KeyError footgun (WR-03)."""
+    return {slot: replace(DEFAULT_PRESET, label=label)
+            for slot, label in _SLOT_LABELS.items()}
+
+
 @dataclass(frozen=True)
 class AppConfig:
     """Whole-daemon config: globals + preset slots (v2 schema)."""
@@ -213,7 +223,7 @@ class AppConfig:
     version: int = 2
     active_preset: str = "custom1"
     mode_presets: dict = field(default_factory=_default_mode_presets)
-    presets: dict = field(default_factory=dict)  # "custom1".."custom3" only
+    presets: dict = field(default_factory=_default_presets)  # "custom1".."custom3"
     tick: float = 0.008              # sec (~125 Hz)
     device_filter: str = ""          # substring of device name
     grab_in_gamescope: bool = False  # experimental: EVIOCGRAB touchpad in Game Mode.

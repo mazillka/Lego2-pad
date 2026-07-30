@@ -261,6 +261,19 @@ def test_null_preset_slot_raises_valueerror(tmp_path):
         AppConfig.load(str(p))
 
 
+def test_bare_appconfig_default_presets_satisfy_preset_invariant():
+    # WR-03: a bare AppConfig() (e.g. an in-memory placeholder built by a
+    # future caller) must not KeyError on .preset("custom1") the way an
+    # empty-dict default would.
+    cfg = AppConfig()
+    assert cfg.preset("custom1").label == "Custom 1"
+    assert cfg.preset("custom2").label == "Custom 2"
+    assert cfg.preset("custom3").label == "Custom 3"
+    for slot in ("custom1", "custom2", "custom3"):
+        assert cfg.preset(slot).friction == DEFAULT_PRESET.friction
+        assert cfg.preset(slot).flick_threshold == DEFAULT_PRESET.flick_threshold
+
+
 def test_bounds_table_complete():
     assert BOUNDS["curve"] == (0.0, 1.0)
     required = {"flick_threshold", "friction", "speed_scale", "curve",
