@@ -5,16 +5,16 @@ milestone_name: milestone
 current_phase: 02
 current_phase_name: Plugin backend and deploy loop
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-07-30T13:40:30.036Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-07-30T13:52:21.069Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 02 execution started
 progress:
   total_phases: 3
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 8
-  completed_plans: 7
-  percent: 33
+  completed_plans: 8
+  percent: 67
 ---
 
 # Project State
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 ## Current Position
 
 Phase: 02 (Plugin backend and deploy loop) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-07-30 — Phase 02 execution started
 
-Progress: [█████████░] 88%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -65,6 +65,7 @@ Progress: [█████████░] 88%
 | Phase 01 P04 | 3min | 3 tasks | 5 files |
 | Phase 02 P02 | 7min | 2 tasks | 11 files |
 | Phase 02 P03 | 9min | 2 tasks | 3 files |
+| Phase 02 P04 | 9min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -90,6 +91,8 @@ Recent decisions affecting current work:
 - [Phase ?]: 02-02: deploy-plugin.sh's plugin_loader log sink for the staleness grep is unverified against the real device (RESEARCH.md Open Question #1) -- tries GGGLIDE_LOG_CMD override then 4 candidate commands in order; first real deploy run should confirm which one works
 - [Phase ?]: 02-03: asyncio.Lock() must be built inside a running loop -- test helper _make_plugin() made async for Python 3.9 compatibility (device runs >=3.10), no production code change
 - [Phase ?]: 02-03: KNOWN_TOP_LEVEL_KEYS used only for informational logging, never to reject a document -- plugin stays no stricter than the daemon's AppConfig.load
+- [Phase ?]: 02-04: toggle_service/save_config now wrap _command_runner calls in their own asyncio.wait_for(SUBPROCESS_TIMEOUT) so a hung/rebound runner still releases self._lock -- defense in depth beyond run_command's internal timeout
+- [Phase ?]: 02-04: Plugin._uninstall is a deliberate single-log-line no-op, proven by source inspection (references none of config path/config.json/unit name/_command_runner) and a filesystem check -- uninstalling the plugin must never touch the daemon
 
 ### Pending Todos
 
@@ -104,6 +107,7 @@ None yet.
 - Carried tech debt from daemon review: identity-guard in Glider's OSError branch, injection seam for Glider tests, `swipe.bin` fixture.
 - Phase 1: device/VERIFY-phase-01.md's six checks remain open -- require the real Legion Go 2 device (PID stability across SIGHUP, live reload, glide-in-flight survival, curve feel, mode auto-switching, migration fidelity)
 - Phase 2: three backstop truths (D9-D11 in 02-02-SUMMARY.md) require the real device -- deployed get_state real-state round-trip, root-flagged systemctl execution under decky-loader's environment, and a real (non-dry-run) deploy-plugin.sh run. Deferred to device/VERIFY-phase-02.md (created in plan 02-04).
+- Phase 2: device/VERIFY-phase-02.md's nine checks remain unexecuted -- require the real Legion Go 2 device (deploy staleness, get_state true/non-cached state, toggle+reboot survival, save-without-restart, hammering under real systemd, refused-save toast)
 
 ## Deferred Verification
 
@@ -121,6 +125,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T13:40:30.030Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-07-30T13:52:21.063Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None
