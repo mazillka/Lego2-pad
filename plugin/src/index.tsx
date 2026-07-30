@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { callable, toaster, definePlugin } from "@decky/api";
 import { PanelSection, PanelSectionRow, ButtonItem, ToggleField, staticClasses } from "@decky/ui";
 import { FaWind } from "react-icons/fa";
@@ -28,6 +28,11 @@ const saveConfig = callable<[config: Record<string, unknown>], Result>("save_con
 
 function Content() {
   const [state, setState] = useState<State | null>(null);
+
+  useEffect(() => {
+    refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function refresh() {
     const result = await getState();
