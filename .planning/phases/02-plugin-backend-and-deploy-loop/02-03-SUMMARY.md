@@ -197,3 +197,7 @@ None - no external service configuration required.
 ---
 *Phase: 02-plugin-backend-and-deploy-loop*
 *Completed: 2026-07-30*
+
+## Self-Check: PASSED
+
+All 3 modified files (`plugin/main.py`, `plugin/src/index.tsx`, `tests/test_plugin_backend.py`) plus this SUMMARY verified present on disk; all 7 commit hashes (`cebcaf2`, `7a04f10`, `05c671f`, `38c90ab`, `f56f4ba`, `10fea25`, `cdc7e9e`) verified present in git history.

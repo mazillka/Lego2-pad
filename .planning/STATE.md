@@ -5,15 +5,15 @@ milestone_name: milestone
 current_phase: 02
 current_phase_name: Plugin backend and deploy loop
 status: executing
-stopped_at: Completed 02-02-PLAN.md
-last_updated: "2026-07-30T13:29:05.395Z"
+stopped_at: Completed 02-03-PLAN.md
+last_updated: "2026-07-30T13:40:30.036Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 02 execution started
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 8
-  completed_plans: 6
+  completed_plans: 7
   percent: 33
 ---
 
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 ## Current Position
 
 Phase: 02 (Plugin backend and deploy loop) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-07-30 — Phase 02 execution started
 
-Progress: [████████░░] 75%
+Progress: [█████████░] 88%
 
 ## Performance Metrics
 
@@ -64,6 +64,7 @@ Progress: [████████░░] 75%
 | Phase 01 P03 | 8min | 2 tasks | 5 files |
 | Phase 01 P04 | 3min | 3 tasks | 5 files |
 | Phase 02 P02 | 7min | 2 tasks | 11 files |
+| Phase 02 P03 | 9min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -87,6 +88,8 @@ Recent decisions affecting current work:
 - [Phase ?]: 01-04: ModeWatcher writes only through ConfigHolder.set_mode_preset, never a read-modify-write of the held AppConfig, so it cannot race a concurrent SIGHUP reload
 - [Phase ?]: 02-02: react-icons and tslib placed in package.json dependencies (not devDependencies) since both are runtime helpers bundled into the built JS
 - [Phase ?]: 02-02: deploy-plugin.sh's plugin_loader log sink for the staleness grep is unverified against the real device (RESEARCH.md Open Question #1) -- tries GGGLIDE_LOG_CMD override then 4 candidate commands in order; first real deploy run should confirm which one works
+- [Phase ?]: 02-03: asyncio.Lock() must be built inside a running loop -- test helper _make_plugin() made async for Python 3.9 compatibility (device runs >=3.10), no production code change
+- [Phase ?]: 02-03: KNOWN_TOP_LEVEL_KEYS used only for informational logging, never to reject a document -- plugin stays no stricter than the daemon's AppConfig.load
 
 ### Pending Todos
 
@@ -118,6 +121,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T13:29:05.389Z
-Stopped at: Completed 02-02-PLAN.md
+Last session: 2026-07-30T13:40:30.030Z
+Stopped at: Completed 02-03-PLAN.md
 Resume file: None

@@ -14,8 +14,8 @@
 
 - [x] **BCK-01**: Plugin backend runs as root (`"flags": ["root"]`, `api_version: 1`) and exposes exactly 3 RPC verbs: `get_state`, `toggle_service`, `save_config`
 - [x] **BCK-02**: `get_state` reports real daemon/service status (systemd state + current config), not optimistic UI state
-- [ ] **BCK-03**: `toggle_service` starts/stops `ggglide.service` via systemctl
-- [ ] **BCK-04**: `save_config` writes config.json and delivers SIGHUP to the daemon
+- [x] **BCK-03**: `toggle_service` starts/stops `ggglide.service` via systemctl
+- [x] **BCK-04**: `save_config` writes config.json and delivers SIGHUP to the daemon
 - [x] **BCK-05**: All subprocess/file operations are async (`asyncio.create_subprocess_exec` / executor) with timeouts — never block the shared plugin_loader event loop
 
 ### Plugin frontend (FRT)
@@ -57,8 +57,8 @@
 | DMN-05 | Phase 1 | Complete |
 | BCK-01 | Phase 2 | Complete |
 | BCK-02 | Phase 2 | Complete |
-| BCK-03 | Phase 2 | Pending |
-| BCK-04 | Phase 2 | Pending |
+| BCK-03 | Phase 2 | Complete |
+| BCK-04 | Phase 2 | Complete |
 | BCK-05 | Phase 2 | Complete |
 | DPL-01 | Phase 2 | Complete |
 | DPL-02 | Phase 2 | Complete |
