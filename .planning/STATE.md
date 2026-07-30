@@ -7,7 +7,7 @@ status: completed
 stopped_at: Completed 01-05-PLAN.md (gap G-01-5 closed; device confirmation still pending)
 last_updated: "2026-07-30T18:20:18.056Z"
 last_activity: 2026-07-30
-last_activity_desc: Phase 3 complete
+last_activity_desc: Quick task 260730-sgf — rename to FrickPad
 progress:
   total_phases: 3
   completed_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 Phase: 3
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-07-30 — Phase 3 complete
+Last activity: 2026-07-30 — Completed quick task 260730-sgf: full rename ggglide → FrickPad
 
 Progress: [██████████] 100%
 
@@ -126,6 +126,12 @@ None yet.
 - Phase 1: device/VERIFY-phase-01.md's six checks remain open -- require the real Legion Go 2 device (PID stability across SIGHUP, live reload, glide-in-flight survival, curve feel, mode auto-switching, migration fidelity)
 - Phase 2: three backstop truths (D9-D11 in 02-02-SUMMARY.md) require the real device -- deployed get_state real-state round-trip, root-flagged systemctl execution under decky-loader's environment, and a real (non-dry-run) deploy-plugin.sh run. Deferred to device/VERIFY-phase-02.md (created in plan 02-04).
 - Phase 2: device/VERIFY-phase-02.md's nine checks remain unexecuted -- require the real Legion Go 2 device (deploy staleness, get_state true/non-cached state, toggle+reboot survival, save-without-restart, hammering under real systemd, refused-save toast)
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 260730-sgf | Full rename ggglide → FrickPad (daemon package, systemd unit, plugin identity, deploy scripts, tests, docs) | 2026-07-30 | afc00a7 | [260730-sgf-full-rename-of-the-project-from-ggglide-](./quick/260730-sgf-full-rename-of-the-project-from-ggglide-/) |
 
 ## Deferred Verification
 
