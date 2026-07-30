@@ -5,7 +5,7 @@ set -euo pipefail
 
 HOST="${GLIDE_HOST:-deck@steamdeck.local}"
 
-rsync -av --delete \
+rsync -av \
   src/ config.example.json setup.md \
   "$HOST:ggglide/"
 
