@@ -1,0 +1,9 @@
+{
+  "flick_threshold": 1000.0,
+  "friction": 3.0,
+  "stop_speed": 30.0,
+  "max_speed": 8000.0,
+  "speed_scale": 0.15,
+  "tick": 0.008,
+  "device_filter": ""
+}
