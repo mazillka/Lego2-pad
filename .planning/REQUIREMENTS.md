@@ -1,0 +1,51 @@
+# Requirements — ggglide v1.0 (Decky plugin milestone)
+
+## v1 Requirements
+
+### Daemon: config & physics (DMN)
+
+- [ ] **DMN-01**: Daemon reloads config on SIGHUP without restart, preserving active glide state and device grab
+- [ ] **DMN-02**: Physics parameter `curve` (0..1) blends decay shape linear↔exponential while preserving total glide distance
+- [ ] **DMN-03**: Config schema v2 with presets: built-in immutable `default` + 3 custom slots
+- [ ] **DMN-04**: Daemon auto-switches active preset by mode (desktop vs gamescope) per per-mode assignment in config
+- [ ] **DMN-05**: Config v1 (flat) migrates to v2 (presets) automatically without losing user settings
+
+### Plugin backend (BCK)
+
+- [ ] **BCK-01**: Plugin backend runs as root (`"flags": ["root"]`, `api_version: 1`) and exposes exactly 3 RPC verbs: `get_state`, `toggle_service`, `save_config`
+- [ ] **BCK-02**: `get_state` reports real daemon/service status (systemd state + current config), not optimistic UI state
+- [ ] **BCK-03**: `toggle_service` starts/stops `ggglide.service` via systemctl
+- [ ] **BCK-04**: `save_config` writes config.json and delivers SIGHUP to the daemon
+- [ ] **BCK-05**: All subprocess/file operations are async (`asyncio.create_subprocess_exec` / executor) with timeouts — never block the shared plugin_loader event loop
+
+### Plugin frontend (FRT)
+
+- [ ] **FRT-01**: User can toggle the daemon on/off from QAM and see its real status
+- [ ] **FRT-02**: User can adjust physics live via sliders (threshold, friction, speed, curve) with ~300ms debounced apply — no Save button
+- [ ] **FRT-03**: User can select a preset and save current values to a custom slot; `default` preset is immutable
+- [ ] **FRT-04**: User can assign presets to desktop and gamescope modes (auto-mode dropdowns)
+- [ ] **FRT-05**: Advanced section (collapsed): stop_speed, max_speed, tap-click toggle
+- [ ] **FRT-06**: Backend errors surface as toasts (only feedback channel on-device)
+
+### Deploy (DPL)
+
+- [ ] **DPL-01**: One-command plugin deploy: build on mac (pnpm/rollup), rsync to `~/homebrew/plugins/ggglide`, restart plugin_loader
+- [ ] **DPL-02**: Deploy detects staleness (version string in bundle/logs) so "not working" vs "not deployed" is distinguishable
+
+## v2 Requirements (deferred)
+
+- Decky store publication — live with the plugin first
+- Live telemetry/graphs — no meaningful time-series signal for inertia
+
+## Out of Scope
+
+- Per-game profiles — wrong axis for touchpad inertia; mode-based switching is the deliberate design
+- Ease-in acceleration after finger lift — breaks inertia physics; speed_scale covers start speed
+- Right/two-finger tap-click, scroll gestures — not needed for core value
+- Inertia for other devices — single-device project, YAGNI
+- Game Mode EVIOCGRAB — experimentally proven to kill the gamescope cursor
+- Direct plugin↔daemon IPC (socket) — config.json + SIGHUP is the contract; revisit explicitly if ever needed
+
+## Traceability
+
+(filled by roadmap)
