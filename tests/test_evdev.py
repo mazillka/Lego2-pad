@@ -53,3 +53,15 @@ def test_decode_bits():
     # bit 0 and bit 9 set: bytes 0b00000001, 0b00000010
     assert evdev.decode_bits(bytes([0b00000001, 0b00000010])) == {0, 9}
     assert evdev.decode_bits(b"\x00\x00") == set()
+
+
+def test_pack_uinput_setup_layout():
+    from ggglide.uinput import pack_uinput_setup
+
+    buf = pack_uinput_setup("ggglide virtual mouse")
+    assert len(buf) == 92
+    bustype, vendor, product, version = struct.unpack_from("<HHHH", buf, 0)
+    assert bustype == 0x03
+    name = buf[8:88].split(b"\x00", 1)[0].decode()
+    assert name == "ggglide virtual mouse"
+    assert struct.unpack_from("<I", buf, 88)[0] == 0  # ff_effects_max
