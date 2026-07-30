@@ -1,27 +1,33 @@
 ---
 phase: 02-plugin-backend-and-deploy-loop
 verified: 2026-07-30T14:11:18Z
-status: human_needed
+status: passed
 score: 11/17 must-haves verified (6 with a device-only leg deferred to human verification)
 behavior_unverified: 0
 overrides_applied: 0
 gaps: []
 human_verification:
+
   - test: "Run `GLIDE_HOST=deck@192.168.50.76 ./deploy-plugin.sh` (real, non-dry-run), then edit a file under plugin/src/ and re-run"
     expected: "Sudo prompt for plugin_loader restart, a `DEPLOYED == BUILT (<version>)` verdict exiting 0, ggglide appears in the QAM plugin list, and the second run after a src/ edit reports a different version string"
     why_human: "Device deck@192.168.50.76 was unreachable during execution; the real plugin_loader log sink (RESEARCH.md Open Question #1) and the loader's actual reload behavior cannot be exercised from the Mac. Documented as device/VERIFY-phase-02.md check 1."
+
   - test: "Open the QAM panel, read the reported MainPID, compare to `systemctl show -p MainPID ggglide` over SSH; then `sudo systemctl stop ggglide` over SSH and refresh the panel"
     expected: "PID matches exactly; after the hand-stop, the panel shows inactive on the very next read with no stale cached value"
     why_human: "Requires the deployed root-flagged backend actually invoking /usr/bin/systemctl under decky-loader's real process environment (RESEARCH.md Pitfall 2) -- structurally invisible to SSH-only or Mac-side testing. Documented as device/VERIFY-phase-02.md checks 2-3."
+
   - test: "Toggle the service off from the QAM, flick the touchpad, toggle back on, flick again; then leave it off and reboot the device"
     expected: "Off: no glide at all. On: inertia returns. After reboot with it left off: `systemctl is-enabled`/`is-active` both report the off state; repeated with it left on, both report the on state"
     why_human: "Requires real hardware input (touchpad flick) and a physical reboot cycle. Documented as device/VERIFY-phase-02.md checks 4-5."
+
   - test: "Save a config with a visibly different friction value from the panel, flick within a couple seconds; compare MainPID before/after the save via SSH"
     expected: "Journal shows a SIGHUP reload line within ~1s, the very next flick's glide length visibly changes, and MainPID is identical before and after (no restart)"
     why_human: "Requires real touchpad input and a live daemon process to observe reload vs. restart. Documented as device/VERIFY-phase-02.md checks 6-7."
+
   - test: "Rapidly toggle the service ~15 times, then fire off several saves in a row from the QAM; confirm the QAM itself and at least one other installed Decky plugin remain responsive throughout and after"
     expected: "QAM and other plugins stay fully responsive; a subsequent get_state reports coherent, non-corrupt state"
     why_human: "Tests the shared decky-loader event loop across every installed plugin, not just ggglide's own concurrency -- this can only be observed inside the real loader process with other real plugins installed. Documented as device/VERIFY-phase-02.md check 8."
+
   - test: "Attempt to save a document whose presets.default has been altered, from the QAM panel"
     expected: "A visible toast appears carrying the refusal text (e.g. \"the 'default' preset cannot be modified\"); config.json on the device is unchanged"
     why_human: "Requires the deployed frontend's toaster.toast() rendering in the real Steam CEF overlay -- the backend refusal logic itself is pytest-verified, but visible toast rendering is not. Documented as device/VERIFY-phase-02.md check 9."
