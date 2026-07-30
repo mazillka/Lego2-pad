@@ -58,7 +58,8 @@ def test_device_snapshot_migration_preserves_every_tuned_value(tmp_path):
     preset = cfg.preset(cfg.active_preset)
 
     assert cfg.active_preset == "custom1"
-    assert preset.label == "Migrated"
+    assert preset.label == "Custom 1"
+    assert preset.label == g._SLOT_LABELS["custom1"]
     assert preset.flick_threshold == 2500.0
     assert preset.friction == 3.0
     assert preset.speed_scale == 0.85
