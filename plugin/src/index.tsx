@@ -123,7 +123,21 @@ function Content() {
         return;
       }
       setState(result);
-      pendingConfig.current = null;
+      // WR-01: don't clear a newer, not-yet-saved edit's local reflection
+      // just because an older refresh() round trip finally resolved.
+      // Sequence: edit A saves -> its refresh() is in flight -> user
+      // drags again (edit B, a fresh debounce timer independent of A's
+      // refresh()) -> A's refresh() resolves here. Without this guard,
+      // pendingConfig.current (== B) would be nulled and currentDoc()
+      // would fall back to state.config (== A), visibly snapping the
+      // slider backward until B's own timer fires and its refresh()
+      // completes. The debouncer's own pending() accessor is the source
+      // of truth for "is there a newer edit still queued" -- B itself was
+      // never at risk of being lost (the debouncer's pendingDoc closure
+      // holds it independently), only its local display was.
+      if (!debouncerRef.current?.pending()) {
+        pendingConfig.current = null;
+      }
       setInitialFetchDone(true);
     } catch (e) {
       if (!sequenceRef.current!.isLatest(token)) {
