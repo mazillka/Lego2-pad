@@ -4,16 +4,16 @@ milestone: v1.0
 milestone_name: milestone
 current_phase: 03
 current_phase_name: QAM control panel
-status: executing
-stopped_at: Completed 03-04-PLAN.md (phase 03 complete, device checklist pending)
-last_updated: "2026-07-30T15:57:01.847Z"
+status: verifying
+stopped_at: Completed 01-05-PLAN.md (gap G-01-5 closed; device confirmation still pending)
+last_updated: "2026-07-30T17:07:10.723Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 03 execution started
 progress:
   total_phases: 3
   completed_phases: 3
-  total_plans: 12
-  completed_plans: 12
+  total_plans: 13
+  completed_plans: 13
   percent: 100
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 
 Phase: 03 (QAM control panel) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-07-30 — Phase 03 execution started
 
 Progress: [██████████] 100%
@@ -70,6 +70,7 @@ Progress: [██████████] 100%
 | Phase 03 P02 | 12min | 2 tasks | 3 files |
 | Phase 03 P03 | 15min | 2 tasks | 3 files |
 | Phase 03 P04 | 8min | 2 tasks | 2 files |
+| Phase 01 P05 | 18min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -107,6 +108,7 @@ Recent decisions affecting current work:
 - [Phase ?]: 03-03: mode (desktop/gamescope) typed as its own plain literal union, kept separate from PresetId, in the new mode-assignment builders
 - [Phase ?]: 03-04: String Inventory sweep run against both index.tsx and panel-helpers.ts since the 'None' mode-dropdown label lives in the shared modeOptions() builder, not textually in index.tsx
 - [Phase ?]: 03-04: Used git ref 1c5084f (last Phase 2 commit) rather than HEAD~4 for the phase-wide drift checks, since Phase 3 accumulated 16 commits
+- [Phase ?]: 01-05: gap G-01-5 closed -- _apply_target_perms helper duplicated deliberately (D-15) in src/ggglide/glide.py and plugin/main.py, preserving existing file mode/uid/gid across atomic replace and deriving new-file ownership from the parent directory, guarded by a parametrized parity test
 
 ### Pending Todos
 
@@ -141,6 +143,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30
-Stopped at: Phase 3 fully executed (4/4 plans), review clean after --auto fix loop (5 warnings fixed), verification human_needed → deferred. Autonomous run STOPPED — all 3 phases await on-device verification.
-Resume file: None (run device/VERIFY-phase-0{1,2,3}.md via /gsd-verify-work 1|2|3 when deck@192.168.50.76 is reachable)
+Last session: 2026-07-30T17:07:10.717Z
+Stopped at: Completed 01-05-PLAN.md (gap G-01-5 closed; device confirmation still pending)
+Resume file: None
