@@ -271,6 +271,12 @@ class AppConfig:
         # strict failure -- guessing at an unknown future schema risks
         # mangling a file this daemon doesn't understand.
         version_in = data.get("version")
+        # bool is a subclass of int in Python (True == 1), so it must be
+        # rejected explicitly before the equality checks below -- otherwise
+        # "version": true would silently pass version_in == 1 and be routed
+        # through the v1 migration path (WR-05).
+        if isinstance(version_in, bool):
+            raise ValueError(f"unsupported config version: {version_in!r}")
         if version_in is None or version_in == 1:
             data = migrate_v1_to_v2(data, path)
         elif version_in != 2:

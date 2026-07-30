@@ -261,6 +261,23 @@ def test_null_preset_slot_raises_valueerror(tmp_path):
         AppConfig.load(str(p))
 
 
+def test_version_true_raises_valueerror_not_treated_as_v1(tmp_path):
+    # WR-05: bool is a subclass of int in Python (True == 1); "version":
+    # true must not silently pass through the v1 migration path.
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({"version": True, "active_preset": "custom1"}))
+    with pytest.raises(ValueError, match="version"):
+        AppConfig.load(str(p))
+    assert not (p.parent / "cfg.json.v1.bak").exists()
+
+
+def test_version_false_raises_valueerror(tmp_path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({"version": False, "active_preset": "custom1"}))
+    with pytest.raises(ValueError, match="version"):
+        AppConfig.load(str(p))
+
+
 def test_bare_appconfig_default_presets_satisfy_preset_invariant():
     # WR-03: a bare AppConfig() (e.g. an in-memory placeholder built by a
     # future caller) must not KeyError on .preset("custom1") the way an
