@@ -22,6 +22,7 @@ def test_defaults():
 def test_partial_override(tmp_path):
     p = tmp_path / "cfg.json"
     p.write_text(json.dumps({
+        "version": 2,
         "device_filter": "Touchpad",
         "presets": {"custom1": {"friction": 5.5}},
     }))

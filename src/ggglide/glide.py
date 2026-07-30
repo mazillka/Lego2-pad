@@ -18,6 +18,7 @@ import logging
 import os
 import signal
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field, fields, replace
@@ -95,6 +96,96 @@ BOUNDS: dict[str, tuple[float, float]] = {
 
 _PRESET_FIELD_NAMES = {f.name for f in fields(Preset)}
 
+# v1 fields that migrate into a preset object vs. those that stay global
+# (D-01). `curve` did not exist in v1 -- migrate_v1_to_v2 always sets it
+# to 1.0 explicitly (D-07), so it is not listed here.
+_V1_PRESET_FIELDS = ("flick_threshold", "friction", "speed_scale",
+                      "stop_speed", "max_speed", "tap_click_in_gamescope")
+_V1_GLOBAL_FIELDS = ("tick", "device_filter", "grab_in_gamescope",
+                      "tap_max_duration", "tap_max_distance")
+
+
+def migrate_v1_to_v2(data: dict, path: str) -> dict:
+    """Upgrade a parsed flat v1 config document to the v2 preset schema.
+
+    Runs backup-first and atomically (D-03; T-01-14/T-01-15): the exact
+    pre-migration bytes are durably written to `path + ".v1.bak"` via a
+    same-directory temp file plus `os.replace` BEFORE anything else is
+    written, so an interrupted migration can never lose physics the
+    owner found by hand on real hardware. Only once that backup is in
+    place does the upgraded v2 document get written to `path` the same
+    atomic way. This is called from inside AppConfig.load, so migration
+    is idempotent and self-healing on every daemon start rather than a
+    one-shot script someone has to remember to run.
+    """
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+
+    def _atomic_write(target: str, raw: bytes) -> None:
+        # Same-directory temp file: os.replace is only atomic within a
+        # filesystem, so a temp file elsewhere (e.g. the system temp
+        # dir) would silently lose the atomicity guarantee.
+        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".ggglide-migrate-")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+            os.replace(tmp, target)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
+    # 1. Backup first. Re-reading the raw file bytes (rather than
+    # re-serialising the already-parsed `data`) guarantees the backup is
+    # byte-identical to what the owner actually had on disk.
+    with open(path, "rb") as f:
+        raw = f.read()
+    backup_path = path + ".v1.bak"
+    _atomic_write(backup_path, raw)
+
+    # 2. Build the v2 document. custom1 carries the owner's tuning;
+    # custom2/custom3 are empty slots seeded from DEFAULT_PRESET, ready
+    # for later phases to write into.
+    custom1 = {name: data.get(name, getattr(DEFAULT_PRESET, name))
+               for name in _V1_PRESET_FIELDS}
+    custom1["curve"] = 1.0  # D-07: bit-compatible with the pre-migration decay
+    custom1["label"] = "Migrated"
+
+    def _default_slot(label: str) -> dict:
+        slot = {name: getattr(DEFAULT_PRESET, name) for name in _V1_PRESET_FIELDS}
+        slot["curve"] = DEFAULT_PRESET.curve
+        slot["label"] = label
+        return slot
+
+    v2 = {
+        "version": 2,
+        "active_preset": "custom1",
+        # Auto-switching defaults to off after migration: v1 had no such
+        # concept, so a user who never opted in should not find their
+        # preset changing on a mode transition (RESEARCH.md A2).
+        "mode_presets": {"desktop": None, "gamescope": None},
+        "presets": {
+            "custom1": custom1,
+            "custom2": _default_slot("Custom 2"),
+            "custom3": _default_slot("Custom 3"),
+        },
+    }
+    for name in _V1_GLOBAL_FIELDS:
+        if name in data:
+            v2[name] = data[name]
+
+    known_keys = set(_V1_PRESET_FIELDS) | set(_V1_GLOBAL_FIELDS) | {"version"}
+    for key in sorted(set(data) - known_keys):
+        log.info("unknown key %r in v1 config ignored during migration", key)
+
+    # 3. Write the v2 document to `path` itself, same atomic pattern.
+    _atomic_write(path, json.dumps(v2, indent=2).encode("utf-8"))
+    log.info("migrated v1 config at %s to v2 -- pre-migration backup at %s",
+              path, backup_path)
+
+    return v2
+
 
 def _check_bounds(name: str, value) -> None:
     """Raise ValueError if `value` is out of BOUNDS[name] -- never clamp.
@@ -163,6 +254,17 @@ class AppConfig:
         if not isinstance(data, dict):
             raise ValueError(
                 f"config.json top level must be a JSON object, got {type(data).__name__}")
+
+        # A version-less or version-1 document is the flat v1 schema;
+        # migrate it in place before continuing down the normal v2 path
+        # with the returned dictionary (DMN-05). Any other version is a
+        # strict failure -- guessing at an unknown future schema risks
+        # mangling a file this daemon doesn't understand.
+        version_in = data.get("version")
+        if version_in is None or version_in == 1:
+            data = migrate_v1_to_v2(data, path)
+        elif version_in != 2:
+            raise ValueError(f"unsupported config version: {version_in!r}")
 
         # Lenient: an unrecognised top-level key is dropped and logged,
         # never fails the load (D-09). Uses the same dataclasses.fields()
