@@ -8,7 +8,7 @@
 - [x] **DMN-02**: Physics parameter `curve` (0..1) blends decay shape linear↔exponential while preserving total glide distance
 - [x] **DMN-03**: Config schema v2 with presets: built-in immutable `default` + 3 custom slots
 - [ ] **DMN-04**: Daemon auto-switches active preset by mode (desktop vs gamescope) per per-mode assignment in config
-- [ ] **DMN-05**: Config v1 (flat) migrates to v2 (presets) automatically without losing user settings
+- [x] **DMN-05**: Config v1 (flat) migrates to v2 (presets) automatically without losing user settings
 
 ### Plugin backend (BCK)
 
@@ -54,7 +54,7 @@
 | DMN-02 | Phase 1 | Complete |
 | DMN-03 | Phase 1 | Complete |
 | DMN-04 | Phase 1 | Pending |
-| DMN-05 | Phase 1 | Pending |
+| DMN-05 | Phase 1 | Complete |
 | BCK-01 | Phase 2 | Pending |
 | BCK-02 | Phase 2 | Pending |
 | BCK-03 | Phase 2 | Pending |
