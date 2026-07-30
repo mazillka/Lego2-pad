@@ -19,10 +19,14 @@ import {
   customSlotOptions,
   presetLabel,
   quantizeToStep,
+  modeOptions,
+  withModePreset,
+  readModePreset,
   type ConfigDoc,
   type PresetId,
   type CustomPresetId,
   type PhysicsField,
+  type ModeChoice,
 } from "./panel-helpers";
 
 // `error` is present when the underlying `systemctl show` call itself
@@ -56,6 +60,11 @@ function Content() {
   // success or failure -- distinguishes "Loading…" from "Backend
   // unreachable" (D-29, FRT-01).
   const [initialFetchDone, setInitialFetchDone] = useState(false);
+  // Plain local reveal state (D-39) -- never written into the config
+  // document, never persisted anywhere. Content() genuinely unmounts on
+  // every QAM close, so this initializer alone delivers "collapsed on
+  // every fresh open" for free; there is nothing else to implement.
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   // The newest locally-edited document, or null when nothing is pending
   // (i.e. the panel should read from state.config). Every builder call
@@ -176,6 +185,22 @@ function Content() {
     debouncerRef.current!.schedule(nextDoc);
   }
 
+  // Same debounce group as the physics sliders (D-40): the boolean field
+  // gets no special-case timing, it resets the one shared timer exactly
+  // like a slider drag does. No quantization step -- there is nothing to
+  // snap for a boolean.
+  function onTapClickChange(value: boolean) {
+    const doc = currentDoc();
+    const activePreset = doc?.active_preset ?? null;
+    if (!doc || activePreset === "default" || activePreset === null) {
+      return;
+    }
+    const nextDoc = withPresetField(doc, activePreset, "tap_click_in_gamescope", value);
+    pendingConfig.current = nextDoc;
+    setState((s) => (s ? { ...s, config: nextDoc } : s));
+    debouncerRef.current!.schedule(nextDoc);
+  }
+
   // Shared immediate (undebounced) save path for the preset and
   // copy-to-slot dropdowns (D-35/D-36 -- a discrete tap is a completed
   // intent, not a drag in progress). Flush-and-merge: the pending
@@ -235,6 +260,13 @@ function Content() {
     }
   }
 
+  // Same immediate flush-and-merge path as onSelectPreset/onCopyToSlot --
+  // a mode assignment is a completed intent, not a drag in progress
+  // (D-38), so it saves with no debounce.
+  async function onModeChange(mode: "desktop" | "gamescope", choice: ModeChoice) {
+    await saveImmediate((doc) => withModePreset(doc, mode, choice));
+  }
+
   const doc = currentDoc();
   const activePreset: PresetId | null = (doc?.active_preset as PresetId | undefined) ?? null;
   const version = state?.version;
@@ -246,6 +278,17 @@ function Content() {
   const displayDoc: ConfigDoc = doc ?? { version: 2, active_preset: "default" };
   function fieldValue(field: PhysicsField): number {
     return doc ? readPresetField(doc, activePreset ?? "default", field) : DEFAULT_PRESET[field];
+  }
+  // Boolean counterpart to fieldValue -- same fallback semantics (immutable
+  // id or nothing loaded yet resolves to DEFAULT_PRESET's own value).
+  function tapClickValue(): boolean {
+    const presetId = activePreset ?? "default";
+    if (!doc || presetId === "default") {
+      return DEFAULT_PRESET.tap_click_in_gamescope;
+    }
+    const slot = doc.presets?.[presetId];
+    const value = slot?.tap_click_in_gamescope;
+    return typeof value === "boolean" ? value : DEFAULT_PRESET.tap_click_in_gamescope;
   }
 
   return (
@@ -349,6 +392,64 @@ function Content() {
           onChange={(v) => onPhysicsFieldChange("curve", v)}
         />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <DropdownItem
+          label="Desktop"
+          rgOptions={modeOptions(displayDoc)}
+          selectedOption={readModePreset(displayDoc, "desktop")}
+          onChange={(option) => onModeChange("desktop", option.data)}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <DropdownItem
+          label="Game Mode"
+          rgOptions={modeOptions(displayDoc)}
+          selectedOption={readModePreset(displayDoc, "gamescope")}
+          onChange={(option) => onModeChange("gamescope", option.data)}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label="Show advanced" checked={showAdvanced} onChange={setShowAdvanced} />
+      </PanelSectionRow>
+      {showAdvanced && (
+        <>
+          <PanelSectionRow>
+            <SliderField
+              label="Stop speed"
+              description="Glide is considered finished below this speed"
+              min={BOUNDS.stop_speed[0]}
+              max={BOUNDS.stop_speed[1]}
+              step={STEPS.stop_speed}
+              showValue
+              value={fieldValue("stop_speed")}
+              disabled={physicsControlsDisabled(activePreset)}
+              onChange={(v) => onPhysicsFieldChange("stop_speed", v)}
+            />
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <SliderField
+              label="Max speed"
+              description="Caps how fast a flick can throw the cursor"
+              min={BOUNDS.max_speed[0]}
+              max={BOUNDS.max_speed[1]}
+              step={STEPS.max_speed}
+              showValue
+              value={fieldValue("max_speed")}
+              disabled={physicsControlsDisabled(activePreset)}
+              onChange={(v) => onPhysicsFieldChange("max_speed", v)}
+            />
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ToggleField
+              label="Tap to click (Game Mode)"
+              description="Synthesizes a left click on tap while in Game Mode — desktop tap-to-click is handled by KDE"
+              checked={tapClickValue()}
+              disabled={physicsControlsDisabled(activePreset)}
+              onChange={onTapClickChange}
+            />
+          </PanelSectionRow>
+        </>
+      )}
       {version !== undefined && version !== VERSION && (
         <PanelSectionRow>
           <div>
