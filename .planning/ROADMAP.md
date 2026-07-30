@@ -28,10 +28,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `config.json` carries an immutable `default` preset plus 3 custom slots, and the daemon runs whichever preset the config points at.
   4. Dropping from desktop into Game Mode (and back) makes the daemon apply that mode's assigned preset by itself, with no manual action and no Decky involved.
   5. An existing flat v1 `config.json` loads without error, is upgraded to v2, and every previously tuned value is still in effect afterward.
-**Plans**: TBD
+**Plans**: 4 plans
 
 Plans:
-- [ ] TBD (set by /gsd-plan-phase 1)
+- [ ] 01-01-PLAN.md — Tracer: config v2 spine, SIGHUP hot-reload, curve physics
+- [ ] 01-02-PLAN.md — Immutable `default` preset and config v2 validation
+- [ ] 01-03-PLAN.md — v1 to v2 migration with backup
+- [ ] 01-04-PLAN.md — Mode auto-switching, live threshold, on-device checklist
 
 ### Phase 2: Plugin backend and deploy loop
 **Goal**: A root-flagged ggglide plugin installs on the device with one command and its three verbs drive the real daemon — verified through the deployed plugin, not over SSH.
@@ -71,7 +74,7 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Daemon config foundation | 0/TBD | Not started | - |
+| 1. Daemon config foundation | 0/4 | Not started | - |
 | 2. Plugin backend and deploy loop | 0/TBD | Not started | - |
 | 3. QAM control panel | 0/TBD | Not started | - |
 
