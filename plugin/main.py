@@ -29,6 +29,7 @@ import asyncio
 import json
 import logging
 import os
+import shutil
 import tempfile
 
 try:
@@ -108,6 +109,42 @@ KNOWN_TOP_LEVEL_KEYS = (
     "tap_max_duration", "tap_max_distance",
 )
 
+# --- Install/uninstall constants (Phase 4, D-46/D-50) -------------------
+#
+# Same env-override-with-hardcoded-default pattern as CONFIG_PATH_ENV /
+# DEFAULT_CONFIG_PATH above -- every deletion, copy and write target used
+# by install_daemon/uninstall_daemon traces back to one of these, never to
+# a value that arrives as an RPC argument (04-RESEARCH.md Pitfall 4).
+
+DAEMON_DIR_ENV = "FRICKPAD_DAEMON_DIR"
+DAEMON_DIR = "/home/deck/frickpad"
+
+UNIT_FILE_PATH_ENV = "FRICKPAD_UNIT_FILE"
+UNIT_FILE_PATH = "/etc/systemd/system/frickpad.service"
+
+# Resolved against the plugin directory at call time (see payload_dir()),
+# so the default has no leading slash -- it is a subdirectory, not an
+# absolute path.
+PAYLOAD_DIR_ENV = "FRICKPAD_PAYLOAD_DIR"
+PAYLOAD_SUBDIR = "defaults/daemon"
+
+KWRITECONFIG6 = "/usr/bin/kwriteconfig6"
+
+KCMINPUTRC_PATH_ENV = "FRICKPAD_KCMINPUTRC_PATH"
+KCMINPUTRC_PATH = "/home/deck/.config/kcminputrc"
+
+# `enable --now` starts a real service (and stop/disable/daemon-reload are
+# no faster) -- SUBPROCESS_TIMEOUT's 5s is too tight for these, so
+# install/uninstall use their own longer budget (still bounded, never
+# unbounded).
+INSTALL_TIMEOUT = 30.0
+
+# The daemon's uinput virtual mouse identity (src/frickpad/uinput.py's
+# defaults) -- keys the KDE per-device flat pointer-acceleration profile.
+# 26471 decimal == 0x6767, used for both the vendor and product group.
+KDE_MOUSE_VENDOR_PRODUCT = "26471"
+KDE_MOUSE_NAME = "frickpad virtual mouse"
+
 
 # --- Pure functions (no decky, no self) --------------------------------
 
@@ -116,6 +153,38 @@ def config_path() -> str:
     """Resolve the config.json path: env override, else the daemon's
     hardcoded on-device path (D-25)."""
     return os.environ.get(CONFIG_PATH_ENV, DEFAULT_CONFIG_PATH)
+
+
+def daemon_dir() -> str:
+    """Resolve the daemon's on-device directory: env override, else the
+    hardcoded default (D-46/D-50). The only signal get_state uses to
+    distinguish "never installed" from "installed but stopped"
+    (04-RESEARCH.md Pitfall 3)."""
+    return os.environ.get(DAEMON_DIR_ENV, DAEMON_DIR)
+
+
+def unit_file_path() -> str:
+    """Resolve frickpad.service's on-device path: env override, else the
+    hardcoded default. install_daemon/uninstall_daemon's only unit-file
+    target -- never a value composed from RPC input."""
+    return os.environ.get(UNIT_FILE_PATH_ENV, UNIT_FILE_PATH)
+
+
+def kcminputrc_path() -> str:
+    """Resolve the KDE kcminputrc path the flat-profile step writes to:
+    env override, else the hardcoded on-device default."""
+    return os.environ.get(KCMINPUTRC_PATH_ENV, KCMINPUTRC_PATH)
+
+
+def payload_dir(plugin_dir: str) -> str:
+    """Resolve the vendored daemon payload's directory: env override, else
+    PAYLOAD_SUBDIR resolved against `plugin_dir` -- the same relative path
+    build-payload.sh generates, deploy-plugin.sh rsyncs, and
+    package-release.sh stages into the release ZIP."""
+    override = os.environ.get(PAYLOAD_DIR_ENV)
+    if override:
+        return override
+    return os.path.join(plugin_dir, PAYLOAD_SUBDIR)
 
 
 def read_version(plugin_dir: str) -> str:
@@ -313,6 +382,83 @@ def default_preset_violation(config: dict) -> str | None:
     return None
 
 
+# --- Install-step helpers (sync, filesystem-only) ------------------------
+#
+# Small, individually testable functions rather than one large install_daemon
+# body (04-RESEARCH.md "Key insight"). Every deletion/copy/write target
+# traces back to a daemon_dir()/unit_file_path()/payload_dir() resolver,
+# never to a value composed from RPC input (Pitfall 4).
+
+
+def _ensure_daemon_dir() -> None:
+    """Create daemon_dir() (idempotent) and chown it to the uid/gid of its
+    *parent* directory, mirroring _apply_target_perms's derive-from-parent
+    rule (gap G-01-5 precedent) so a root-flagged install still yields a
+    deck-owned tree. Best-effort chown: any OSError (e.g. running
+    unprivileged, as in the test suite) is swallowed."""
+    target = daemon_dir()
+    os.makedirs(target, exist_ok=True)
+    parent = os.path.dirname(os.path.abspath(target)) or "."
+    try:
+        dir_st = os.stat(parent)
+        os.chown(target, dir_st.st_uid, dir_st.st_gid)
+    except OSError:
+        pass
+
+
+def _chown_tree(path: str, uid: int, gid: int) -> None:
+    """Recursively chown `path` (and everything beneath it, if it is a
+    directory) to uid/gid, swallowing OSError exactly as
+    _apply_target_perms does so the suite passes unprivileged."""
+    try:
+        os.chown(path, uid, gid)
+    except OSError:
+        pass
+    if not os.path.isdir(path):
+        return
+    for root, dirs, files in os.walk(path):
+        for name in dirs + files:
+            try:
+                os.chown(os.path.join(root, name), uid, gid)
+            except OSError:
+                pass
+
+
+def _copy_payload_package(payload: str, target: str) -> None:
+    """Place the payload's frickpad/ package under the daemon dir via
+    shutil.copytree, then chown the resulting tree to `target`'s own
+    owner (already established by _ensure_daemon_dir)."""
+    src = os.path.join(payload, "frickpad")
+    dst = os.path.join(target, "frickpad")
+    shutil.copytree(src, dst, dirs_exist_ok=True)
+    try:
+        target_st = os.stat(target)
+    except OSError:
+        return
+    _chown_tree(dst, target_st.st_uid, target_st.st_gid)
+
+
+def _seed_default_config(payload: str, target: str) -> bool:
+    """Write the payload's config.default.json to <target>/config.json via
+    the existing atomic_write_json, but ONLY when the target config.json
+    does not already exist -- a re-press of Install must never destroy
+    existing tuning. Returns whether it wrote."""
+    config_target = os.path.join(target, "config.json")
+    if os.path.exists(config_target):
+        return False
+    with open(os.path.join(payload, "config.default.json")) as f:
+        data = json.load(f)
+    atomic_write_json(config_target, data)
+    return True
+
+
+def _install_unit(payload: str, unit_path: str) -> None:
+    """Copy the payload's frickpad.service to `unit_path` and chmod it
+    0644."""
+    shutil.copy(os.path.join(payload, "frickpad.service"), unit_path)
+    os.chmod(unit_path, 0o644)
+
+
 # --- Async helpers -------------------------------------------------------
 
 
@@ -361,18 +507,71 @@ async def get_service_status() -> dict:
 _command_runner = run_command
 
 
-async def _run_command_with_timeout(*argv: str) -> tuple[int, str, str]:
+async def _run_command_with_timeout(
+    *argv: str, timeout: float | None = None
+) -> tuple[int, str, str]:
     """Defense-in-depth wrapper around `_command_runner` (BCK-05): the real
-    `run_command` already enforces SUBPROCESS_TIMEOUT internally, but a test
+    `run_command` already enforces its own timeout internally, but a test
     (or, in principle, any future rebinding of `_command_runner`) can bypass
     that internal timeout entirely. Wrapping every call site here means a
-    command that never completes still returns within SUBPROCESS_TIMEOUT and
-    releases whichever verb's `self._lock` it was called under, instead of
-    holding the shared decky-loader event loop hostage indefinitely."""
+    command that never completes still returns within the effective timeout
+    and releases whichever verb's `self._lock` it was called under, instead
+    of holding the shared decky-loader event loop hostage indefinitely.
+
+    `timeout` defaults to the *current* value of module-level
+    SUBPROCESS_TIMEOUT, resolved at call time rather than baked in as an
+    ordinary keyword default -- a plain `timeout: float = SUBPROCESS_TIMEOUT`
+    would freeze the default at import time and silently stop honoring
+    `monkeypatch.setattr(plugin, "SUBPROCESS_TIMEOUT", ...)` in tests (and
+    any future runtime reconfiguration). install_daemon/uninstall_daemon
+    pass INSTALL_TIMEOUT explicitly since `enable --now` starts a real
+    service and 5s is too tight for it."""
+    effective_timeout = SUBPROCESS_TIMEOUT if timeout is None else timeout
     try:
-        return await asyncio.wait_for(_command_runner(*argv), timeout=SUBPROCESS_TIMEOUT)
+        return await asyncio.wait_for(
+            _command_runner(*argv, timeout=effective_timeout), timeout=effective_timeout
+        )
     except asyncio.TimeoutError:
-        return -1, "", f"command timed out after {SUBPROCESS_TIMEOUT}s: {' '.join(argv)}"
+        return -1, "", f"command timed out after {effective_timeout}s: {' '.join(argv)}"
+
+
+async def _write_kde_flat_profile() -> str | None:
+    """D-46's KDE step: write the flat pointer-acceleration profile keyed to
+    the daemon's virtual mouse via kwriteconfig6, then chown the resulting
+    kcminputrc to its parent directory's owner. Best-effort by design
+    (04-RESEARCH.md): asyncio.create_subprocess_exec raises FileNotFoundError
+    when kwriteconfig6 is absent (any non-KDE host), so that OSError is
+    caught here rather than propagated; a non-zero rc is treated the same
+    way. Either failure mode returns a warning string instead of aborting
+    the install. No qdbus6 reconfigure call: the backend has no session bus,
+    and D-46 already states the profile takes effect at the next Desktop
+    login. Returns None on success."""
+    path = kcminputrc_path()
+    try:
+        rc, out, err = await _run_command_with_timeout(
+            KWRITECONFIG6,
+            "--file", path,
+            "--group", "Libinput",
+            "--group", KDE_MOUSE_VENDOR_PRODUCT,
+            "--group", KDE_MOUSE_VENDOR_PRODUCT,
+            "--group", KDE_MOUSE_NAME,
+            "--key", "PointerAccelerationProfile", "1",
+            timeout=INSTALL_TIMEOUT,
+        )
+    except OSError as e:
+        return f"KDE flat pointer-acceleration profile skipped: {e}"
+    if rc != 0:
+        return (
+            "KDE flat pointer-acceleration profile failed: "
+            f"{err.strip() or 'kwriteconfig6 exited non-zero'}"
+        )
+    try:
+        parent = os.path.dirname(os.path.abspath(path)) or "."
+        parent_st = os.stat(parent)
+        os.chown(path, parent_st.st_uid, parent_st.st_gid)
+    except OSError:
+        pass
+    return None
 
 
 # --- Plugin class (decky-touching) ---------------------------------------
@@ -397,12 +596,22 @@ class Plugin:
     async def get_state(self) -> dict:
         """D-11: everything in one round-trip, read fresh every call --
         no cached or optimistically-predicted state (BCK-02). Never
-        raises across the RPC boundary (D-13)."""
+        raises across the RPC boundary (D-13).
+
+        `installed` is filesystem presence of daemon_dir(), never
+        systemctl LoadState -- the only signal that separates "never
+        installed" from "installed but stopped" (04-RESEARCH.md Pitfall
+        3). read_config only runs when installed is true: before install
+        there is no config.json to read, and calling read_config
+        unconditionally would turn its FileNotFoundError into an ok:false
+        response instead of the pre-install install-only view (D-44)."""
         try:
+            installed = os.path.isdir(daemon_dir())
             service = await get_service_status()
-            config = read_config(self._config_path)
+            config = read_config(self._config_path) if installed else None
             return {
                 "ok": True,
+                "installed": installed,
                 "version": self._version,
                 "service": service,
                 "config": config,
@@ -464,6 +673,61 @@ class Plugin:
                 return {"ok": True}
             except Exception as e:
                 _log_error(f"save_config failed: {e}")
+                return {"ok": False, "error": str(e)}
+
+    async def install_daemon(self) -> dict:
+        """D-46's one-press bootstrap: copy the vendored daemon payload to
+        daemon_dir(), seed a fresh config.json only if one doesn't already
+        exist (a re-press must never destroy existing tuning), install the
+        unit, daemon-reload + enable --now (both fatal on a non-zero rc),
+        then the best-effort KDE flat-profile step. Serialized against
+        toggle_service/save_config on the same self._lock. Never raises
+        across the RPC boundary (D-13).
+
+        The InputPlumber patch is the sixth and final step of D-46's
+        bootstrap and lands in plan 04-02 Task 1, which vendors the
+        script's --check mode; this ordered sequence is written to make
+        that remaining step visible here without reducing D-46's scope
+        within this plan."""
+        async with self._lock:
+            try:
+                plugin_dir = os.path.dirname(os.path.abspath(__file__))
+                payload = payload_dir(plugin_dir)
+                target = daemon_dir()
+
+                _ensure_daemon_dir()
+                _copy_payload_package(payload, target)
+                _seed_default_config(payload, target)
+                _install_unit(payload, unit_file_path())
+
+                rc, out, err = await _run_command_with_timeout(
+                    SYSTEMCTL, "daemon-reload", timeout=INSTALL_TIMEOUT
+                )
+                if rc != 0:
+                    return {
+                        "ok": False,
+                        "error": err.strip() or "systemctl daemon-reload failed",
+                    }
+
+                rc, out, err = await _run_command_with_timeout(
+                    SYSTEMCTL, "enable", "--now", UNIT, timeout=INSTALL_TIMEOUT
+                )
+                if rc != 0:
+                    return {
+                        "ok": False,
+                        "error": err.strip() or f"systemctl enable --now {UNIT} failed",
+                    }
+
+                warnings = []
+                # Remaining (sixth) step of D-46's bootstrap -- run the
+                # vendored InputPlumber patch. Lands in plan 04-02 Task 1.
+                kde_warning = await _write_kde_flat_profile()
+                if kde_warning:
+                    warnings.append(kde_warning)
+
+                return {"ok": True, "warnings": warnings}
+            except Exception as e:
+                _log_error(f"install_daemon failed: {e}")
                 return {"ok": False, "error": str(e)}
 
     # The daemon is deliberately independent of Decky (PROJECT.md's core

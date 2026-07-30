@@ -1,0 +1,13 @@
+[Unit]
+Description=frickpad touchpad inertia daemon
+After=multi-user.target inputplumber.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m frickpad.glide --config /home/deck/frickpad/config.json
+WorkingDirectory=/home/deck/frickpad
+Environment=PYTHONPATH=/home/deck/frickpad
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

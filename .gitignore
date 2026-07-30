@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+plugin/node_modules/
+plugin/dist/
+plugin/version.txt
+plugin/src/version.ts
+plugin/defaults/daemon/frickpad/
+plugin/defaults/daemon/patch-inputplumber.py
+release

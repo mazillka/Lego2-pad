@@ -8,7 +8,11 @@ import pytest
 import main as plugin  # plugin/main.py, importable via pytest.ini's pythonpath
 import frickpad.glide as daemon
 
-EXAMPLE_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.example.json"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+EXAMPLE_CONFIG_PATH = REPO_ROOT / "config.example.json"
+PAYLOAD_SERVICE_PATH = REPO_ROOT / "plugin" / "defaults" / "daemon" / "frickpad.service"
+DEVICE_SERVICE_PATH = REPO_ROOT / "device" / "frickpad.service"
+PAYLOAD_CONFIG_DEFAULT_PATH = REPO_ROOT / "plugin" / "defaults" / "daemon" / "config.default.json"
 
 
 # --- parse_show_output ---
@@ -125,6 +129,49 @@ def test_read_version_returns_stripped_contents(tmp_path):
 
 def test_read_version_missing_file_returns_unknown(tmp_path):
     assert plugin.read_version(str(tmp_path)) == "unknown"
+
+
+# --- daemon_dir / unit_file_path / kcminputrc_path / payload_dir ---
+
+
+def test_daemon_dir_returns_default_when_env_absent(monkeypatch):
+    monkeypatch.delenv(plugin.DAEMON_DIR_ENV, raising=False)
+    assert plugin.daemon_dir() == plugin.DAEMON_DIR
+
+
+def test_daemon_dir_returns_override_when_env_set(monkeypatch):
+    monkeypatch.setenv(plugin.DAEMON_DIR_ENV, "/tmp/somewhere/frickpad")
+    assert plugin.daemon_dir() == "/tmp/somewhere/frickpad"
+
+
+def test_unit_file_path_returns_default_when_env_absent(monkeypatch):
+    monkeypatch.delenv(plugin.UNIT_FILE_PATH_ENV, raising=False)
+    assert plugin.unit_file_path() == plugin.UNIT_FILE_PATH
+
+
+def test_unit_file_path_returns_override_when_env_set(monkeypatch):
+    monkeypatch.setenv(plugin.UNIT_FILE_PATH_ENV, "/tmp/somewhere/frickpad.service")
+    assert plugin.unit_file_path() == "/tmp/somewhere/frickpad.service"
+
+
+def test_kcminputrc_path_returns_default_when_env_absent(monkeypatch):
+    monkeypatch.delenv(plugin.KCMINPUTRC_PATH_ENV, raising=False)
+    assert plugin.kcminputrc_path() == plugin.KCMINPUTRC_PATH
+
+
+def test_kcminputrc_path_returns_override_when_env_set(monkeypatch):
+    monkeypatch.setenv(plugin.KCMINPUTRC_PATH_ENV, "/tmp/somewhere/kcminputrc")
+    assert plugin.kcminputrc_path() == "/tmp/somewhere/kcminputrc"
+
+
+def test_payload_dir_resolves_against_plugin_dir_when_env_absent(monkeypatch):
+    monkeypatch.delenv(plugin.PAYLOAD_DIR_ENV, raising=False)
+    assert plugin.payload_dir("/some/plugin/dir") == "/some/plugin/dir/defaults/daemon"
+
+
+def test_payload_dir_returns_override_when_env_set(monkeypatch):
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, "/tmp/somewhere/payload")
+    assert plugin.payload_dir("/some/plugin/dir") == "/tmp/somewhere/payload"
 
 
 # --- constants sync guard ---
@@ -606,6 +653,170 @@ def test_never_returning_command_runner_releases_lock_via_timeout(monkeypatch):
         (plugin.SYSTEMCTL, "start", plugin.UNIT),
         (plugin.SYSTEMCTL, "enable", plugin.UNIT),
     ]
+
+
+# --- Vendored payload members (Phase 4, D-45/D-52) ---
+
+
+def test_vendored_frickpad_service_is_byte_identical_to_device_copy():
+    assert PAYLOAD_SERVICE_PATH.read_bytes() == DEVICE_SERVICE_PATH.read_bytes()
+
+
+def test_config_default_json_loads_through_daemon_appconfig_without_migration(tmp_path):
+    target = tmp_path / "config.json"
+    target.write_text(PAYLOAD_CONFIG_DEFAULT_PATH.read_text())
+    loaded = daemon.AppConfig.load(str(target))
+    assert loaded.active_preset == "custom1"
+    assert loaded.presets["custom1"].label == "Custom 1"
+    assert loaded.presets["custom1"].flick_threshold == 2500.0
+    assert loaded.presets["custom1"].speed_scale == 0.85
+    # A migration would have written a sibling backup -- its absence proves
+    # this document was accepted as a v2 document, not routed through
+    # migrate_v1_to_v2 (04-RESEARCH.md Pitfall 2).
+    assert not (tmp_path / "config.json.v1.bak").exists()
+
+
+# --- install_daemon (Phase 4, D-46) ---
+
+
+def _make_fake_payload(tmp_path: Path) -> Path:
+    """A minimal payload directory shaped like plugin/defaults/daemon/,
+    independent of whether build-payload.sh has been run -- a stub
+    frickpad/ package (just enough to prove the copy happened), a real
+    copy of device/frickpad.service, and a synthesized v2 config.default
+    document."""
+    payload = tmp_path / "payload"
+    pkg = payload / "frickpad"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "glide.py").write_text("# stub daemon entry point\n")
+    (payload / "frickpad.service").write_text(DEVICE_SERVICE_PATH.read_text())
+    (payload / "config.default.json").write_text(json.dumps({
+        "version": 2,
+        "active_preset": "custom1",
+        "mode_presets": {"desktop": None, "gamescope": None},
+        "presets": {
+            "custom1": {
+                "label": "Custom 1", "flick_threshold": 2500.0, "friction": 3.0,
+                "speed_scale": 0.85, "curve": 1.0, "stop_speed": 30.0,
+                "max_speed": 8000.0, "tap_click_in_gamescope": True,
+            },
+        },
+    }))
+    return payload
+
+
+def _set_install_env(monkeypatch, tmp_path: Path, payload: Path) -> None:
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(payload))
+    monkeypatch.setenv(plugin.DAEMON_DIR_ENV, str(tmp_path / "daemon"))
+    monkeypatch.setenv(plugin.UNIT_FILE_PATH_ENV, str(tmp_path / "frickpad.service"))
+    monkeypatch.setenv(plugin.KCMINPUTRC_PATH_ENV, str(tmp_path / "kcminputrc"))
+
+
+def test_install_daemon_copies_seeds_installs_unit_and_enables(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    _set_install_env(monkeypatch, tmp_path, payload)
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.install_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+
+    daemon_dir = tmp_path / "daemon"
+    assert (daemon_dir / "frickpad" / "glide.py").exists()
+    assert (daemon_dir / "config.json").exists()
+    assert (tmp_path / "frickpad.service").exists()
+
+    verbs = [call[1] for call in fake.calls]
+    assert "daemon-reload" in verbs
+    assert "enable" in verbs
+    assert verbs.index("daemon-reload") < verbs.index("enable")
+
+
+def test_install_daemon_never_overwrites_existing_config(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    _set_install_env(monkeypatch, tmp_path, payload)
+    daemon_dir = tmp_path / "daemon"
+    daemon_dir.mkdir(parents=True)
+    sentinel = b'{"sentinel": true}'
+    (daemon_dir / "config.json").write_bytes(sentinel)
+
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.install_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert (daemon_dir / "config.json").read_bytes() == sentinel
+
+
+def test_install_daemon_enable_failure_returns_ok_false_with_stderr_not_raises(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    _set_install_env(monkeypatch, tmp_path, payload)
+    fake = _RecordingRunner(results=[(0, "", ""), (1, "", "enable failed")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.install_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is False
+    assert "enable failed" in result["error"]
+
+
+# --- get_state reports installed (Phase 4, D-11/D-44) ---
+
+
+def test_get_state_absent_daemon_dir_reports_installed_false_ok_true(tmp_path, monkeypatch):
+    monkeypatch.setenv(plugin.DAEMON_DIR_ENV, str(tmp_path / "does-not-exist"))
+
+    async def fake_run_command(*argv, timeout=None):
+        return (0, "ActiveState=inactive\nSubState=dead\nUnitFileState=disabled\nMainPID=0\n", "")
+
+    monkeypatch.setattr(plugin, "run_command", fake_run_command)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(tmp_path / "config.json")  # never read since installed is False
+        p._version = "test"
+        return await p.get_state()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert result["installed"] is False
+    assert result["config"] is None
+
+
+def test_get_state_present_daemon_dir_reports_installed_true(tmp_path, monkeypatch):
+    daemon_dir = tmp_path / "daemon"
+    daemon_dir.mkdir()
+    monkeypatch.setenv(plugin.DAEMON_DIR_ENV, str(daemon_dir))
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(_example_config()))
+
+    async def fake_run_command(*argv, timeout=None):
+        return (0, "ActiveState=active\nSubState=running\nUnitFileState=enabled\nMainPID=1\n", "")
+
+    monkeypatch.setattr(plugin, "run_command", fake_run_command)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(config_path)
+        p._version = "test"
+        return await p.get_state()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert result["installed"] is True
+    assert result["config"] == _example_config()
 
 
 # --- Uninstall is a deliberate, provable no-op (T-02-04-01) ---

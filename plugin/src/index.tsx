@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { callable, toaster, definePlugin } from "@decky/api";
-import { PanelSection, PanelSectionRow, ToggleField, SliderField, DropdownItem, staticClasses } from "@decky/ui";
+import { PanelSection, PanelSectionRow, ToggleField, SliderField, DropdownItem, ButtonItem, staticClasses } from "@decky/ui";
 import { FaWind } from "react-icons/fa";
 
 import { VERSION } from "./version";
@@ -38,15 +38,21 @@ type ServiceState = { active: boolean; enabled: boolean; pid: number; error?: st
 
 type State = {
   ok: boolean;
+  // Filesystem presence of the daemon dir (D-11/D-44) -- absent (undefined)
+  // only while state itself is still null (pre-first-fetch); once a
+  // successful get_state() has resolved this is always a real boolean.
+  installed?: boolean;
   version?: string;
   service?: ServiceState;
   config?: ConfigDoc;
   error?: string;
 };
 
-// Shared shape for the two mutating verbs -- both resolve rather than
-// throw (D-13), so the frontend always branches on `.ok`.
-type Result = { ok: boolean; error?: string };
+// Shared shape for the mutating verbs -- all resolve rather than throw
+// (D-13), so the frontend always branches on `.ok`. `warnings` carries
+// install_daemon's best-effort step failures (e.g. the KDE flat-profile
+// step on a non-KDE host) alongside an overall ok:true.
+type Result = { ok: boolean; error?: string; warnings?: string[] };
 
 // The strings below must match plugin/main.py's `async def` method names
 // character-for-character -- decky-loader dispatches by name, and a
@@ -54,6 +60,9 @@ type Result = { ok: boolean; error?: string };
 const getState = callable<[], State>("get_state");
 const toggleService = callable<[on: boolean], Result>("toggle_service");
 const saveConfig = callable<[config: Record<string, unknown>], Result>("save_config");
+// install_daemon takes no arguments; resolves once the daemon has been
+// copied, seeded, enabled and the (best-effort) KDE profile written (D-46).
+const installDaemon = callable<[], Result>("install_daemon");
 
 function Content() {
   const [state, setState] = useState<State | null>(null);
@@ -178,6 +187,31 @@ function Content() {
     // Never set the displayed value from the requested value -- always
     // re-read real state, so a failed toggle visibly snaps back instead
     // of lying (BCK-02).
+    await refresh();
+  }
+
+  // D-43: the owner acts once (one press) and sees a result toast -- unlike
+  // every other mutation handler in this file, this one also toasts on
+  // success, since a silent success would leave the install-only view
+  // apparently unchanged until the trailing refresh() resolves.
+  async function onInstallDaemon() {
+    try {
+      const result = await installDaemon();
+      if (!result.ok) {
+        toaster.toast({ title: "FrickPad", body: result.error ?? "install failed" });
+      } else {
+        const body =
+          result.warnings && result.warnings.length > 0
+            ? result.warnings.join(" ")
+            : "Daemon installed and running";
+        toaster.toast({ title: "FrickPad", body });
+      }
+    } catch (e) {
+      toaster.toast({ title: "FrickPad", body: `install_daemon RPC failed: ${String(e)}` });
+    }
+    // Never optimistic about the outcome -- the panel's transition to the
+    // full control view comes from the backend's own next get_state()
+    // truth (BCK-02), same as every other mutation here.
     await refresh();
   }
 
@@ -325,6 +359,34 @@ function Content() {
     const slot = doc.presets?.[presetId];
     const value = slot?.tap_click_in_gamescope;
     return typeof value === "boolean" ? value : DEFAULT_PRESET.tap_click_in_gamescope;
+  }
+
+  // D-44: install-only view. Rendered instead of the full control panel
+  // whenever the backend reports no daemon on disk -- exactly three rows
+  // (status line, Install button, hint), no sliders, no dropdowns, no
+  // Advanced toggle. `state?.installed === false` (rather than a falsy
+  // check) deliberately excludes both `state === null` (still loading)
+  // and `installed === undefined` (an unreachable backend never reported
+  // ok:true at all) -- neither of those should show the install prompt.
+  if (state?.installed === false) {
+    return (
+      <PanelSection title="FrickPad">
+        <PanelSectionRow>
+          <div>Daemon not installed · v{version}</div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={onInstallDaemon}>
+            Install daemon
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <div>
+            Installs the FrickPad daemon, enables its service, and frees the touchpad. No
+            password needed.
+          </div>
+        </PanelSectionRow>
+      </PanelSection>
+    );
   }
 
   return (
