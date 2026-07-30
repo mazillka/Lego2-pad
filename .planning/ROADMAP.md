@@ -161,3 +161,14 @@ Phases execute in numeric order: 1 → 2 → 3
 - Research (`.planning/research/SUMMARY.md`) proposed 4 phases with deploy tooling as its own phase. Deploy is folded into Phase 2 because the backend's own verification requirement — exercise the verbs through the *deployed* plugin, not over SSH (PITFALLS.md #3, #4) — cannot be met without the build/rsync/`plugin_loader`-restart loop already in place. Risk-first ordering is unchanged; granularity is `coarse`.
 - Phase 2 includes whatever minimal panel is needed to prove a `call()` round-trip from the deployed bundle. Designed UI work is Phase 3.
 - Research flags for planning: Phase 2 — root-flag subprocess environment on loader v3.2.8-pre1 is sparsely documented; Phase 1/3 — the distance-preserving `curve` math has no reference-plugin precedent (physics lands in Phase 1, its slider in Phase 3).
+
+### Phase 4: Distribution
+
+**Goal:** A stranger can install FrickPad without SSH or build tools — packaged plugin ZIP on GitHub Releases (Decky developer-mode "Install from ZIP/URL"), daemon self-install/uninstall from the root-flagged plugin backend, and end-user install docs (incl. device_filter guidance for non-Legion hardware)
+**Requirements**: TBD
+**Depends on:** Phase 3
+**Plans:** 0 plans
+
+Plans:
+
+- [ ] TBD (run /gsd-plan-phase 4 to break down)

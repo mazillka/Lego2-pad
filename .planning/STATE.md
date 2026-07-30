@@ -2,19 +2,19 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 3
-status: completed
-stopped_at: Completed 01-05-PLAN.md (gap G-01-5 closed; device confirmation still pending)
+current_phase: 4
+status: ready_to_plan
+stopped_at: Phase 4 (Distribution) added; ready for discuss/plan
 last_updated: "2026-07-30T18:20:18.056Z"
 last_activity: 2026-07-30
 last_activity_desc: Quick task 260730-sgf — rename to FrickPad
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 3
   total_plans: 13
   completed_plans: 13
-  percent: 100
-current_phase_name: QAM control panel
+  percent: 75
+current_phase_name: Distribution
 ---
 
 # Project State
@@ -28,12 +28,12 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 
 ## Current Position
 
-Phase: 3
+Phase: 4 of 4 — Distribution (not planned yet)
 Plan: Not started
-Status: All phases complete
-Last activity: 2026-07-30 — Completed quick task 260730-sgf: full rename ggglide → FrickPad
+Status: Phases 1-3 complete & device-verified; Phase 4 added before milestone close
+Last activity: 2026-07-30 — Added Phase 4 (Distribution); renamed project to FrickPad and migrated device
 
-Progress: [██████████] 100%
+Progress: [███████░░░] 75%
 
 ## Performance Metrics
 
@@ -75,6 +75,10 @@ Progress: [██████████] 100%
 | Phase 01 P05 | 18min | 3 tasks | 3 files |
 
 ## Accumulated Context
+
+### Roadmap Evolution
+
+- Phase 4 added (2026-07-30, before milestone v1.0 close): Distribution — plugin ZIP release for Decky sideload, daemon self-install/uninstall from plugin backend, end-user install docs
 
 ### Decisions
 
@@ -149,6 +153,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30 (device verification session)
-Stopped at: ALL 3 PHASES COMPLETE & device-verified (26 UAT checks passed, 58 threats closed, 2 gaps fixed live). Paused before milestone lifecycle at user request (context clear).
-Resume file: .planning/HANDOFF.json — next: audit -> complete-milestone v1.0 -> cleanup
+Last session: 2026-07-30 (rename + device migration + phase 4 added)
+Stopped at: Renamed to FrickPad (repo + device, verified live). Phase 4 (Distribution) added before milestone close. Next: discuss/plan Phase 4, then milestone lifecycle (audit -> complete-milestone v1.0 -> cleanup).
+Resume file: none (HANDOFF.json consumed — its lifecycle next_action superseded by Phase 4)
