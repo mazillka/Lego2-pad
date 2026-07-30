@@ -438,12 +438,23 @@ def _chown_tree(path: str, uid: int, gid: int) -> None:
 
 
 def _copy_payload_package(payload: str, target: str) -> None:
-    """Place the payload's frickpad/ package under the daemon dir via
-    shutil.copytree, then chown the resulting tree to `target`'s own
-    owner (already established by _ensure_daemon_dir)."""
+    """Place the payload's frickpad/ package under the daemon dir by
+    replacing `<target>/frickpad` wholesale, then chown the resulting tree
+    to `target`'s own owner (already established by _ensure_daemon_dir).
+
+    `dst` is removed first (WR-03) rather than merged into via
+    `copytree(..., dirs_exist_ok=True)`: a merge-copy never deletes a file
+    present in `dst` but absent from a newer `src`, so a module renamed or
+    removed in a later release would survive under `dst` forever across
+    repeated "Install daemon" presses. This is safe against the
+    re-press-must-never-destroy-tuning contract because `config.json` lives
+    in `target` directly -- one level up from `dst` -- and is never touched
+    by this function either way."""
     src = os.path.join(payload, "frickpad")
     dst = os.path.join(target, "frickpad")
-    shutil.copytree(src, dst, dirs_exist_ok=True)
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst)
     try:
         target_st = os.stat(target)
     except OSError:

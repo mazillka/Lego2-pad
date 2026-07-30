@@ -790,6 +790,38 @@ def test_install_daemon_copies_seeds_installs_unit_and_enables(tmp_path, monkeyp
     assert verbs.index("daemon-reload") < verbs.index("enable")
 
 
+def test_install_daemon_rerun_with_smaller_payload_removes_stale_module(tmp_path, monkeypatch):
+    """WR-03: a module removed/renamed in a newer payload must not survive
+    under <daemon_dir>/frickpad after a re-press of Install -- a
+    dirs_exist_ok=True copytree merge would never delete it."""
+    payload = _make_fake_payload(tmp_path)
+    _set_install_env(monkeypatch, tmp_path, payload)
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.install_daemon()
+
+    result1 = asyncio.run(run())
+    assert result1["ok"] is True
+
+    daemon_dir = tmp_path / "daemon"
+    stale_module = daemon_dir / "frickpad" / "legacy_module.py"
+    # Simulate a leftover file from an older payload -- not present in the
+    # (unchanged) fake payload used for the second install below.
+    stale_module.write_text("# should be removed by a fresh payload copy\n")
+    assert stale_module.exists()
+
+    result2 = asyncio.run(run())
+    assert result2["ok"] is True
+
+    assert not stale_module.exists()
+    assert (daemon_dir / "frickpad" / "glide.py").exists()
+    # config.json must survive untouched across the re-install.
+    assert (daemon_dir / "config.json").exists()
+
+
 def test_install_daemon_never_overwrites_existing_config(tmp_path, monkeypatch):
     payload = _make_fake_payload(tmp_path)
     _set_install_env(monkeypatch, tmp_path, payload)
