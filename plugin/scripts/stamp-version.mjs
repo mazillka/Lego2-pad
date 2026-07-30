@@ -64,6 +64,18 @@ function utcTimestamp() {
 }
 
 function buildVersionString() {
+  // Release override (D-56): a tagged CI build exports FRICKPAD_RELEASE_VERSION
+  // (github.ref_name with the leading "v" stripped) before this script runs.
+  // Accepted only when it strictly matches X.Y.Z -- anything else (absent,
+  // malformed) falls through unchanged to the package-version + SHA scheme
+  // below, so a bad env value can never silently become the version string
+  // deploy-plugin.sh's staleness check and the panel's stale-bundle banner
+  // both depend on.
+  const releaseOverride = process.env.FRICKPAD_RELEASE_VERSION;
+  if (releaseOverride && /^\d+\.\d+\.\d+$/.test(releaseOverride)) {
+    return releaseOverride;
+  }
+
   const pkgVersion = readPackageVersion();
   const sha = gitShortSha();
   const dirty = isDirty();
