@@ -32,7 +32,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. Dropping from desktop into Game Mode (and back) makes the daemon apply that mode's assigned preset by itself, with no manual action and no Decky involved.
   5. An existing flat v1 `config.json` loads without error, is upgraded to v2, and every previously tuned value is still in effect afterward.
 
-**Plans**: 4/4 plans executed
+**Plans**: 4/5 plans executed
 
 Plans:
 **Wave 1**
@@ -50,6 +50,10 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [x] 01-04-PLAN.md — Mode auto-switching, live threshold, on-device checklist
+
+**Wave 5** *(gap closure — blocked on Wave 4 completion)*
+
+- [ ] 01-05-PLAN.md — Gap G-01-5: atomic config writes preserve owner/mode so config.json stays deck-editable
 
 ### Phase 2: Plugin backend and deploy loop
 
@@ -123,7 +127,7 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Daemon config foundation | 4/4 | In Progress|  |
+| 1. Daemon config foundation | 4/5 | In Progress|  |
 | 2. Plugin backend and deploy loop | 4/4 | In Progress|  |
 | 3. QAM control panel | 4/4 | In Progress|  |
 
