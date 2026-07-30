@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import fcntl
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ import time
 from dataclasses import dataclass
 
 from ggglide import evdev
+from ggglide.gamescope import gamescope_running
 from ggglide.physics import glide_steps
 from ggglide.tracker import CANCEL, Flick, TouchTracker
 from ggglide.uinput import VirtualMouse
@@ -35,6 +37,7 @@ class Config:
     speed_scale: float = 0.15        # touchpad units -> pixels
     tick: float = 0.008              # sec (~125 Hz)
     device_filter: str = ""          # substring of device name
+    grab_in_gamescope: bool = True   # EVIOCGRAB touchpad while Game Mode runs
 
     @classmethod
     def load(cls, path: str | None) -> "Config":
@@ -107,6 +110,46 @@ class Glider(threading.Thread):
                 time.sleep(self._cfg.tick)
 
 
+class GrabWatcher(threading.Thread):
+    """Holds EVIOCGRAB on the touchpad while gamescope (Game Mode) is running.
+
+    In Game Mode Steam drives the cursor from the controller's hidraw
+    stream; gamescope reading the raw evdev touchpad in parallel produces
+    doubled input. Grabbing hides the node from gamescope's libinput while
+    our own reader (same fd) keeps receiving events. On the desktop the
+    grab is released so libinput/KWin handle the touchpad normally.
+    """
+
+    POLL = 2.0
+
+    def __init__(self):
+        super().__init__(daemon=True, name="grab-watcher")
+        self._lock = threading.Lock()
+        self._fd: int | None = None
+        self._grabbed = False
+
+    def set_fd(self, fd: int | None) -> None:
+        with self._lock:
+            self._fd = fd
+            self._grabbed = False  # fresh fd starts ungrabbed
+
+    def run(self) -> None:
+        while True:
+            want = gamescope_running()
+            with self._lock:
+                fd = self._fd
+                if fd is not None and want != self._grabbed:
+                    try:
+                        fcntl.ioctl(fd, evdev.EVIOCGRAB, 1 if want else 0)
+                        self._grabbed = want
+                        log.info("touchpad grab %s (gamescope %s)",
+                                 "acquired" if want else "released",
+                                 "running" if want else "gone")
+                    except OSError as e:
+                        log.warning("grab toggle failed: %s", e)
+            time.sleep(self.POLL)
+
+
 def find_touchpad(cfg: Config) -> evdev.DeviceInfo | None:
     for info in evdev.scan_devices():
         if not info.is_touchpad:
@@ -136,6 +179,10 @@ def run_daemon(cfg: Config) -> int:
     with VirtualMouse() as mouse:
         glider = Glider(mouse, cfg)
         glider.start()
+        watcher = None
+        if cfg.grab_in_gamescope:
+            watcher = GrabWatcher()
+            watcher.start()
         while True:
             info = find_touchpad(cfg)
             if info is None:
@@ -154,10 +201,14 @@ def run_daemon(cfg: Config) -> int:
                 if not grabbed:
                     log.warning("device is EVIOCGRAB'd by another process; "
                                 "we still read, but events may not flow")
+                if watcher is not None:
+                    watcher.set_fd(fd)
                 read_loop(fd, TouchTracker(cfg.flick_threshold), glider)
             except OSError as e:
                 log.warning("device lost (%s); rescanning in 1s", e)
             finally:
+                if watcher is not None:
+                    watcher.set_fd(None)
                 glider.cancel()
                 os.close(fd)
             time.sleep(1.0)
