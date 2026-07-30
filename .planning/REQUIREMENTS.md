@@ -48,4 +48,25 @@
 
 ## Traceability
 
-(filled by roadmap)
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| DMN-01 | Phase 1 | Pending |
+| DMN-02 | Phase 1 | Pending |
+| DMN-03 | Phase 1 | Pending |
+| DMN-04 | Phase 1 | Pending |
+| DMN-05 | Phase 1 | Pending |
+| BCK-01 | Phase 2 | Pending |
+| BCK-02 | Phase 2 | Pending |
+| BCK-03 | Phase 2 | Pending |
+| BCK-04 | Phase 2 | Pending |
+| BCK-05 | Phase 2 | Pending |
+| DPL-01 | Phase 2 | Pending |
+| DPL-02 | Phase 2 | Pending |
+| FRT-01 | Phase 3 | Pending |
+| FRT-02 | Phase 3 | Pending |
+| FRT-03 | Phase 3 | Pending |
+| FRT-04 | Phase 3 | Pending |
+| FRT-05 | Phase 3 | Pending |
+| FRT-06 | Phase 3 | Pending |
+
+**Coverage: 18/18 v1 requirements mapped to exactly one phase each.**
