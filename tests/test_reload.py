@@ -59,7 +59,7 @@ def test_sighup_reload_changes_next_flick(tmp_path):
 
     before_len = next_glide_len()
 
-    _write_config(p, friction=50.0)  # much higher friction -> shorter glide
+    _write_config(p, friction=9.0)  # much higher friction -> shorter glide
 
     install_sighup_reload(holder, str(p))
     # Assert registration BEFORE sending, so a missing registration fails
@@ -70,7 +70,7 @@ def test_sighup_reload_changes_next_flick(tmp_path):
     time.sleep(0.2)  # let delivery + handler run
 
     cfg, preset = holder.snapshot()
-    assert preset.friction == 50.0
+    assert preset.friction == 9.0
 
     after_len = next_glide_len()
     assert after_len < before_len
@@ -80,7 +80,7 @@ def test_glide_in_flight_survives_reload(tmp_path):
     """A glide already in flight when the config swaps completes under its
     original parameters -- byte-identical to a control run with no swap."""
     p = tmp_path / "cfg.json"
-    _write_config(p, friction=20.0)
+    _write_config(p, friction=9.0)
 
     # Control run: no swap at all.
     control_holder = ConfigHolder(AppConfig.load(str(p)))

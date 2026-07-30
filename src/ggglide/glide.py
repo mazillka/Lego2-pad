@@ -20,7 +20,7 @@ import signal
 import sys
 import threading
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 
 from ggglide import evdev
 from ggglide.gamescope import gamescope_running
@@ -69,6 +69,47 @@ DEFAULT_PRESET = Preset(
     tap_click_in_gamescope=True,
 )
 
+# Positional labels a custom slot gets when the file omits it or omits its
+# own "label" -- shared by AppConfig.load (all its branches) and
+# AppConfig.load_or_default's fallback.
+_SLOT_LABELS = {"custom1": "Custom 1", "custom2": "Custom 2", "custom3": "Custom 3"}
+
+# Inclusive low/high bounds for every field AppConfig.load range-checks.
+# curve's range is fixed by design (D-07); the rest are a sized envelope
+# around the two known real tuned configs (RESEARCH.md assumption A4) --
+# wide enough for Phase 3's eventual sliders. These bounds apply only to
+# values arriving through AppConfig.load: Preset/AppConfig themselves stay
+# validation-free as plain constructors so tests and later phases can build
+# in-memory objects freely.
+BOUNDS: dict[str, tuple[float, float]] = {
+    "flick_threshold": (100.0, 5000.0),
+    "friction": (0.5, 10.0),
+    "speed_scale": (0.01, 2.0),
+    "curve": (0.0, 1.0),
+    "stop_speed": (1.0, 200.0),
+    "max_speed": (500.0, 20000.0),
+    "tick": (0.001, 0.05),
+    "tap_max_duration": (0.05, 1.0),
+    "tap_max_distance": (1.0, 500.0),
+}
+
+_PRESET_FIELD_NAMES = {f.name for f in fields(Preset)}
+
+
+def _check_bounds(name: str, value) -> None:
+    """Raise ValueError if `value` is out of BOUNDS[name] -- never clamp.
+
+    A clamped value would make the operator's number silently mean
+    something other than what they wrote (T-01-08); the whole load is
+    rejected instead, per D-08.
+    """
+    bounds = BOUNDS.get(name)
+    if bounds is None:
+        return
+    low, high = bounds
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not (low <= value <= high):
+        raise ValueError(f"{name} out of range [{low}, {high}]: {value!r}")
+
 
 def _default_mode_presets() -> dict:
     return {"desktop": None, "gamescope": None}
@@ -99,56 +140,125 @@ class AppConfig:
 
     @classmethod
     def load(cls, path: str | None) -> "AppConfig":
-        _slot_labels = {"custom1": "Custom 1", "custom2": "Custom 2", "custom3": "Custom 3"}
+        """Load and validate config.json (v2 schema).
+
+        Two failure severities (D-08/D-09), never merged:
+        - strict, raising ValueError (or letting json.JSONDecodeError
+          through): corrupt/non-object JSON, an unknown active_preset or
+          mode_presets id, an unknown presets slot id, or any bounded
+          field outside BOUNDS -- the whole load is rejected, nothing
+          partial is applied.
+        - lenient, logging and continuing: an unrecognised key (top-level
+          or inside a preset) is dropped with one log.info line; a
+          recognised key that's absent is filled from the default.
+        """
         if path is None:
             return cls(presets={
                 slot: replace(DEFAULT_PRESET, label=label)
-                for slot, label in _slot_labels.items()
+                for slot, label in _SLOT_LABELS.items()
             })
         with open(path) as f:
             data = json.load(f)
 
+        if not isinstance(data, dict):
+            raise ValueError(
+                f"config.json top level must be a JSON object, got {type(data).__name__}")
+
+        # Lenient: an unrecognised top-level key is dropped and logged,
+        # never fails the load (D-09). Uses the same dataclasses.fields()
+        # diff the v1 loader used, only its consequence changes.
+        known_top_keys = {f.name for f in fields(cls)}
+        for key in sorted(set(data) - known_top_keys):
+            log.info("unknown top-level config key %r ignored", key)
+
         active_preset = data.get("active_preset", "custom1")
         if active_preset not in PRESET_IDS:
-            raise KeyError(f"unknown active_preset: {active_preset!r}")
+            raise ValueError(f"unknown active_preset: {active_preset!r}")
 
-        # Always materialise all three custom slots, even when the file
-        # omits one -- preset() and the mode watcher index without a
-        # KeyError. "default" is never read from disk (D-02/D-04): a stray
-        # presets.default key is dropped and reported before the custom
-        # slots are built.
+        mode_presets_in = data.get("mode_presets", {}) or {}
+        mode_presets = {}
+        for mode in ("desktop", "gamescope"):
+            value = mode_presets_in.get(mode)
+            if value is not None and value not in PRESET_IDS:
+                raise ValueError(f"unknown mode_presets.{mode}: {value!r}")
+            mode_presets[mode] = value
+
+        # "default" is never read from disk (D-02/D-04): a stray
+        # presets.default key is dropped and reported, not treated as an
+        # unknown-slot-id error. Any other slot id outside the three fixed
+        # custom ids is strict -- the whole load is rejected (D-08).
         presets_data = dict(data.get("presets", {}))
         if "default" in presets_data:
             presets_data.pop("default")
             log.info("presets.default in config.json is ignored -- the "
                       "default preset is built in and cannot be overridden")
+        invalid_slots = set(presets_data) - {"custom1", "custom2", "custom3"}
+        if invalid_slots:
+            raise ValueError(f"unknown preset id(s) in presets: {sorted(invalid_slots)!r}")
 
         presets = {}
-        for slot, default_label in _slot_labels.items():
+        for slot, default_label in _SLOT_LABELS.items():
             slot_data = dict(presets_data.get(slot, {}))
             label = slot_data.pop("label", default_label)
+            cleaned = {}
+            for key, value in slot_data.items():
+                if key not in _PRESET_FIELD_NAMES:
+                    log.info("unknown key %r in presets.%s ignored", key, slot)
+                    continue
+                _check_bounds(key, value)
+                cleaned[key] = value
             # Any field absent from the file (or the whole slot omitted)
             # is filled from DEFAULT_PRESET's physics values, not bare
             # Preset() defaults -- dataclasses.replace() does this for us.
-            presets[slot] = replace(DEFAULT_PRESET, label=label, **slot_data)
+            presets[slot] = replace(DEFAULT_PRESET, label=label, **cleaned)
 
-        mode_presets_in = data.get("mode_presets", {})
-        mode_presets = {
-            "desktop": mode_presets_in.get("desktop"),
-            "gamescope": mode_presets_in.get("gamescope"),
-        }
+        tick = data.get("tick", 0.008)
+        _check_bounds("tick", tick)
+        tap_max_duration = data.get("tap_max_duration", 0.18)
+        _check_bounds("tap_max_duration", tap_max_duration)
+        tap_max_distance = data.get("tap_max_distance", 30.0)
+        _check_bounds("tap_max_distance", tap_max_distance)
 
         return cls(
             version=data.get("version", 2),
             active_preset=active_preset,
             mode_presets=mode_presets,
             presets=presets,
-            tick=data.get("tick", 0.008),
+            tick=tick,
             device_filter=data.get("device_filter", ""),
             grab_in_gamescope=data.get("grab_in_gamescope", False),
-            tap_max_duration=data.get("tap_max_duration", 0.18),
-            tap_max_distance=data.get("tap_max_distance", 30.0),
+            tap_max_duration=tap_max_duration,
+            tap_max_distance=tap_max_distance,
         )
+
+    @classmethod
+    def load_or_default(cls, path: str | None) -> "AppConfig":
+        """Non-raising startup load: on any failure, log and start on the
+        built-in default preset instead of propagating the exception.
+
+        D-08 describes only the reload case, where a prior in-memory
+        config exists to keep. First startup has no such fallback -- and
+        ggglide.service runs with Restart=on-failure/RestartSec=2, so
+        raising here would crash-restart-loop the daemon (eventually
+        halted by systemd's start limit) over a bad config file, leaving
+        the touchpad with no inertia and no obvious cause. Starting on
+        the documented baseline and logging the reason keeps the daemon
+        standalone-correct. install_sighup_reload() intentionally keeps
+        calling plain load() -- the reload path must keep the previous
+        config, not substitute the baseline.
+        """
+        try:
+            return cls.load(path)
+        except Exception as e:
+            log.error("config load failed at startup, starting on the "
+                      "built-in default preset: %s", e)
+            return cls(
+                active_preset="default",
+                presets={
+                    slot: replace(DEFAULT_PRESET, label=label)
+                    for slot, label in _SLOT_LABELS.items()
+                },
+            )
 
 
 class ConfigHolder:
@@ -405,7 +515,7 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
-    holder = ConfigHolder(AppConfig.load(args.config))
+    holder = ConfigHolder(AppConfig.load_or_default(args.config))
     # Register before run_daemon enters its blocking read loop: SIGHUP's
     # default disposition terminates the process, and a restart-that-looks-
     # like-a-reload would drop the in-flight glide and the touchpad grab.
