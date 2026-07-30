@@ -152,3 +152,104 @@ def test_run_command_timeout_returns_nonzero_and_names_timeout():
     )
     assert rc != 0
     assert "timed out" in err
+
+
+# --- toggle_service ---
+
+
+class _RecordingRunner:
+    """Fake replacement for `_command_runner`: records every argv tuple
+    it's called with (in call order) and returns queued (rc, out, err)
+    results in order, falling back to a bare success once the queue is
+    exhausted. An optional delay lets ordering tests interleave two
+    overlapping calls deterministically on the same event loop, without
+    touching systemd."""
+
+    def __init__(self, results=None, delay=0.0):
+        self.calls = []
+        self._results = list(results) if results is not None else []
+        self._delay = delay
+
+    async def __call__(self, *argv, timeout=None):
+        self.calls.append(argv)
+        if self._delay:
+            await asyncio.sleep(self._delay)
+        if self._results:
+            return self._results.pop(0)
+        return (0, "", "")
+
+
+def _make_plugin():
+    """A Plugin instance with just enough state for toggle_service/
+    save_config to run -- bypasses _main() (which is decky-touching) the
+    same way the rest of this file tests decky-free logic directly."""
+    p = plugin.Plugin()
+    p._lock = asyncio.Lock()
+    return p
+
+
+def test_toggle_service_on_issues_start_then_enable(monkeypatch):
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+    result = asyncio.run(_make_plugin().toggle_service(True))
+    assert result == {"ok": True}
+    assert fake.calls == [
+        (plugin.SYSTEMCTL, "start", plugin.UNIT),
+        (plugin.SYSTEMCTL, "enable", plugin.UNIT),
+    ]
+
+
+def test_toggle_service_off_issues_stop_then_disable(monkeypatch):
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+    result = asyncio.run(_make_plugin().toggle_service(False))
+    assert result == {"ok": True}
+    assert fake.calls == [
+        (plugin.SYSTEMCTL, "stop", plugin.UNIT),
+        (plugin.SYSTEMCTL, "disable", plugin.UNIT),
+    ]
+
+
+def test_toggle_service_first_command_failure_short_circuits(monkeypatch):
+    fake = _RecordingRunner(results=[(1, "", "start failed")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+    result = asyncio.run(_make_plugin().toggle_service(True))
+    assert result["ok"] is False
+    assert result["error"]
+    assert fake.calls == [(plugin.SYSTEMCTL, "start", plugin.UNIT)]
+
+
+def test_toggle_service_second_command_failure_returns_error(monkeypatch):
+    fake = _RecordingRunner(results=[(0, "", ""), (1, "", "enable failed")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+    result = asyncio.run(_make_plugin().toggle_service(True))
+    assert result["ok"] is False
+    assert result["error"]
+    assert len(fake.calls) == 2
+
+
+def test_toggle_service_timeout_result_returns_ok_false_not_raises(monkeypatch):
+    async def timeout_runner(*argv, timeout=None):
+        return (-1, "", "command timed out after 5.0s: systemctl start ggglide")
+
+    monkeypatch.setattr(plugin, "_command_runner", timeout_runner)
+    result = asyncio.run(_make_plugin().toggle_service(True))
+    assert result["ok"] is False
+    assert "timed out" in result["error"]
+
+
+def test_toggle_service_overlapping_calls_do_not_interleave(monkeypatch):
+    fake = _RecordingRunner(delay=0.01)
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+    p = _make_plugin()
+
+    async def run_both():
+        await asyncio.gather(p.toggle_service(True), p.toggle_service(False))
+
+    asyncio.run(run_both())
+    assert fake.calls == [
+        (plugin.SYSTEMCTL, "start", plugin.UNIT),
+        (plugin.SYSTEMCTL, "enable", plugin.UNIT),
+        (plugin.SYSTEMCTL, "stop", plugin.UNIT),
+        (plugin.SYSTEMCTL, "disable", plugin.UNIT),
+    ]
