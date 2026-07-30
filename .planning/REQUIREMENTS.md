@@ -23,8 +23,8 @@
 - [x] **FRT-01**: User can toggle the daemon on/off from QAM and see its real status
 - [x] **FRT-02**: User can adjust physics live via sliders (threshold, friction, speed, curve) with ~300ms debounced apply — no Save button
 - [x] **FRT-03**: User can select a preset and save current values to a custom slot; `default` preset is immutable
-- [ ] **FRT-04**: User can assign presets to desktop and gamescope modes (auto-mode dropdowns)
-- [ ] **FRT-05**: Advanced section (collapsed): stop_speed, max_speed, tap-click toggle
+- [x] **FRT-04**: User can assign presets to desktop and gamescope modes (auto-mode dropdowns)
+- [x] **FRT-05**: Advanced section (collapsed): stop_speed, max_speed, tap-click toggle
 - [x] **FRT-06**: Backend errors surface as toasts (only feedback channel on-device)
 
 ### Deploy (DPL)
@@ -65,8 +65,8 @@
 | FRT-01 | Phase 3 | Complete |
 | FRT-02 | Phase 3 | Complete |
 | FRT-03 | Phase 3 | Complete |
-| FRT-04 | Phase 3 | Pending |
-| FRT-05 | Phase 3 | Pending |
+| FRT-04 | Phase 3 | Complete |
+| FRT-05 | Phase 3 | Complete |
 | FRT-06 | Phase 3 | Complete |
 
 **Coverage: 18/18 v1 requirements mapped to exactly one phase each.**

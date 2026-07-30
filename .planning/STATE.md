@@ -5,15 +5,15 @@ milestone_name: milestone
 current_phase: 03
 current_phase_name: QAM control panel
 status: executing
-stopped_at: Completed 03-02-PLAN.md
-last_updated: "2026-07-30T15:42:52.076Z"
+stopped_at: Completed 03-03-PLAN.md
+last_updated: "2026-07-30T15:49:41.148Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 03 execution started
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 12
-  completed_plans: 10
+  completed_plans: 11
   percent: 67
 ---
 
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 ## Current Position
 
 Phase: 03 (QAM control panel) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-07-30 — Phase 03 execution started
 
-Progress: [████████░░] 83%
+Progress: [█████████░] 92%
 
 ## Performance Metrics
 
@@ -68,6 +68,7 @@ Progress: [████████░░] 83%
 | Phase 02 P04 | 9min | 2 tasks | 4 files |
 | Phase 03 P01 | 25min | 2 tasks | 4 files |
 | Phase 03 P02 | 12min | 2 tasks | 3 files |
+| Phase 03 P03 | 15min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -100,6 +101,9 @@ Recent decisions affecting current work:
 - [Phase ?]: 03-02: saveImmediate returns the RPC Result so onCopyToSlot can gate its one deliberate success toast on result?.ok
 - [Phase ?]: 03-02: dropped the explicit <ConfigDoc> generic on createDocDebouncer's call site (Rule 1 fix) so the plan's own single-instance grep matches actual behavior
 - [Phase ?]: 03-02: copy-to-slot DropdownItem always renders selectedOption={null} -- a fire-once action dropdown, not a state mirror
+- [Phase ?]: 03-03: readModePreset uses value ?? "none" (nullish coalescing) not a truthy check, preserving the null-vs-string-none distinction the whole feature depends on
+- [Phase ?]: 03-03: Tap-click toggle's read/write helpers (tapClickValue/onTapClickChange) live locally in index.tsx rather than widening readPresetField/onPhysicsFieldChange to accept a boolean field -- Task 2's files list authorized only index.tsx
+- [Phase ?]: 03-03: mode (desktop/gamescope) typed as its own plain literal union, kept separate from PresetId, in the new mode-assignment builders
 
 ### Pending Todos
 
@@ -133,6 +137,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T15:42:52.070Z
-Stopped at: Completed 03-02-PLAN.md
+Last session: 2026-07-30T15:49:33.193Z
+Stopped at: Completed 03-03-PLAN.md
 Resume file: None
