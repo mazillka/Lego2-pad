@@ -89,8 +89,15 @@ class Glider(threading.Thread):
                     break
                 step = next(steps, None)
                 if step is None:
-                    self.cancel()
+                    # Guard with identity compare to avoid clobbering concurrent start_glide
+                    with self._lock:
+                        if self._steps is steps:
+                            self._steps = None
                     break
+                # Re-check identity before move to avoid emitting extra steps after cancel
+                with self._lock:
+                    if self._steps is not steps:
+                        break
                 self._mouse.move(*step)
                 time.sleep(self._cfg.tick)
 
