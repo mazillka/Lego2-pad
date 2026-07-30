@@ -2,18 +2,18 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 1
+current_phase: 01
 current_phase_name: Daemon config foundation
 status: executing
-stopped_at: Phase 1 context gathered
-last_updated: "2026-07-30T11:28:53.989Z"
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-07-30T11:39:36.459Z"
 last_activity: 2026-07-30
-last_activity_desc: Roadmap created (3 phases, 18/18 requirements mapped)
+last_activity_desc: Phase 01 execution started
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -24,16 +24,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-30)
 
 **Core value:** A touchpad flick feels predictable and repeatable — inertia physics works in desktop and Game Mode and is tunable from the device itself, no SSH.
-**Current focus:** Phase 1 — Daemon config foundation
+**Current focus:** Phase 01 — Daemon config foundation
 
 ## Current Position
 
-Phase: 1 of 3 (Daemon config foundation)
-Plan: 0 of TBD in current phase
+Phase: 01 (Daemon config foundation) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-07-30 — Roadmap created (3 phases, 18/18 requirements mapped)
+Last activity: 2026-07-30 — Phase 01 execution started
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 25%
 
 ## Performance Metrics
 
@@ -55,6 +55,11 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: -
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 01 P01 | 5min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -66,6 +71,9 @@ Recent decisions affecting current work:
 - Roadmap: Plugin is a thin remote to a self-sufficient systemd daemon — `config.json` + SIGHUP is the only contract, no plugin↔daemon socket.
 - Roadmap: Presets and desktop/gamescope auto-switching live in the daemon, not the plugin, so they work with the overlay closed.
 - Roadmap: Deploy tooling folded into Phase 2 (not its own phase) — backend verification must run through the deployed plugin, which requires the deploy loop first.
+- [Phase ?]: curve is required keyword-only in glide_steps (no default) so no call site can silently skip wiring it
+- [Phase ?]: ConfigHolder carries two independently-written attributes (_cfg, _mode_preset) with zero synchronisation primitives, safe from a SIGHUP handler
+- [Phase ?]: AppConfig.load() validates active_preset against the fixed id set and raises KeyError on a bad value, satisfying D-08's all-or-nothing reload contract
 
 ### Pending Todos
 
@@ -89,6 +97,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T10:43:12.001Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-daemon-config-foundation/01-CONTEXT.md
+Last session: 2026-07-30T11:39:36.453Z
+Stopped at: Completed 01-01-PLAN.md
+Resume file: None
