@@ -30,29 +30,34 @@ if [ ! -f plugin/version.txt ]; then
 fi
 VERSION=$(cat plugin/version.txt)
 
-REMOTE_MKDIR="ssh \"$HOST\" mkdir -p homebrew/plugins/ggglide"
-REMOTE_RSYNC="rsync -a --exclude='node_modules' --exclude='.DS_Store' --exclude='.git' plugin/dist plugin/main.py plugin/plugin.json plugin/package.json plugin/version.txt \"$HOST:homebrew/plugins/ggglide/\""
-REMOTE_RESTART="ssh -t \"$HOST\" sudo systemctl restart plugin_loader"
+# Built once as arrays -- the single source of truth for both the
+# --dry-run preview below and the real invocations in steps 2-4. Two
+# independent copies of the same three commands previously drifted
+# apart silently if only one side was edited (WR-06); reusing the same
+# array in both places makes that impossible.
+MKDIR_ARGS=(ssh "$HOST" mkdir -p homebrew/plugins/ggglide)
+RSYNC_ARGS=(rsync -a --exclude=node_modules --exclude=.DS_Store --exclude=.git
+  plugin/dist plugin/main.py plugin/plugin.json plugin/package.json plugin/version.txt
+  "$HOST:homebrew/plugins/ggglide/")
+RESTART_ARGS=(ssh -t "$HOST" sudo systemctl restart plugin_loader)
 
 if [ "$DRY_RUN" = true ]; then
   echo "DRY RUN -- built version: $VERSION"
   echo "Would run:"
-  echo "  $REMOTE_MKDIR"
-  echo "  $REMOTE_RSYNC"
-  echo "  $REMOTE_RESTART"
+  echo "  ${MKDIR_ARGS[*]}"
+  echo "  ${RSYNC_ARGS[*]}"
+  echo "  ${RESTART_ARGS[*]}"
   echo "  (then a staleness check via GGGLIDE_LOG_CMD or the candidate log commands below)"
   exit 0
 fi
 
 # --- 2. Ensure destination exists ------------------------------------------
 
-ssh "$HOST" mkdir -p homebrew/plugins/ggglide
+"${MKDIR_ARGS[@]}"
 
 # --- 3. Sync the curated file list (never the whole plugin/ tree) ---------
 
-if ! rsync -a --exclude='node_modules' --exclude='.DS_Store' --exclude='.git' \
-  plugin/dist plugin/main.py plugin/plugin.json plugin/package.json plugin/version.txt \
-  "$HOST:homebrew/plugins/ggglide/"; then
+if ! "${RSYNC_ARGS[@]}"; then
   echo "rsync failed -- if this is a permissions error on a root-owned plugins dir, try:" >&2
   echo "  ssh $HOST 'sudo chown -R deck:deck ~/homebrew/plugins/ggglide'" >&2
   exit 1
@@ -60,7 +65,7 @@ fi
 
 # --- 4. Restart plugin_loader (never optional, never a manual step) -------
 
-ssh -t "$HOST" sudo systemctl restart plugin_loader
+"${RESTART_ARGS[@]}"
 
 # Let plugin_loader finish starting the plugin before grepping its log.
 sleep 3
