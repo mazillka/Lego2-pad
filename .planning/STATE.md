@@ -5,15 +5,15 @@ milestone_name: milestone
 current_phase: 03
 current_phase_name: QAM control panel
 status: executing
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-07-30T15:27:02.393Z"
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-07-30T15:42:52.076Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 03 execution started
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 12
-  completed_plans: 9
+  completed_plans: 10
   percent: 67
 ---
 
@@ -33,7 +33,7 @@ Plan: 2 of 4
 Status: Ready to execute
 Last activity: 2026-07-30 — Phase 03 execution started
 
-Progress: [████████░░] 75%
+Progress: [████████░░] 83%
 
 ## Performance Metrics
 
@@ -67,6 +67,7 @@ Progress: [████████░░] 75%
 | Phase 02 P03 | 9min | 2 tasks | 3 files |
 | Phase 02 P04 | 9min | 2 tasks | 4 files |
 | Phase 03 P01 | 25min | 2 tasks | 4 files |
+| Phase 03 P02 | 12min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -96,6 +97,9 @@ Recent decisions affecting current work:
 - [Phase ?]: 02-04: Plugin._uninstall is a deliberate single-log-line no-op, proven by source inspection (references none of config path/config.json/unit name/_command_runner) and a filesystem check -- uninstalling the plugin must never touch the daemon
 - [Phase ?]: 03-01: Treated Task 1's fully-automated tracer <verify> (tsc+build) as satisfying the tracer feedback gate rather than stopping for a checkpoint:human-verify, since this plan has zero device-dependent checks and environment_notes defer all device checks to plan 03-04
 - [Phase ?]: 03-01: withPresetField uses TypeScript function overloads (numeric PhysicsField vs boolean tap_click_in_gamescope) so a field/value type mismatch is a compile error
+- [Phase ?]: 03-02: saveImmediate returns the RPC Result so onCopyToSlot can gate its one deliberate success toast on result?.ok
+- [Phase ?]: 03-02: dropped the explicit <ConfigDoc> generic on createDocDebouncer's call site (Rule 1 fix) so the plan's own single-instance grep matches actual behavior
+- [Phase ?]: 03-02: copy-to-slot DropdownItem always renders selectedOption={null} -- a fire-once action dropdown, not a state mirror
 
 ### Pending Todos
 
@@ -129,6 +133,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T15:27:02.386Z
-Stopped at: Completed 03-01-PLAN.md
+Last session: 2026-07-30T15:42:52.070Z
+Stopped at: Completed 03-02-PLAN.md
 Resume file: None

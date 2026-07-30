@@ -96,7 +96,7 @@ Plans:
   4. User assigns which preset desktop and Game Mode each use, and switching modes then picks up the assigned preset.
   5. Advanced settings (stop_speed, max_speed, tap-click) stay collapsed until asked for and apply the same way; anything the backend refuses appears as a toast instead of failing silently.
 
-**Plans**: 1/4 plans executed
+**Plans**: 2/4 plans executed
 **UI hint**: yes
 
 Plans:
@@ -106,7 +106,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 03-02-PLAN.md — All four physics sliders, preset selector, copy-to-slot, immutable-preset disabling
+- [x] 03-02-PLAN.md — All four physics sliders, preset selector, copy-to-slot, immutable-preset disabling
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -125,7 +125,7 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Daemon config foundation | 4/4 | In Progress|  |
 | 2. Plugin backend and deploy loop | 4/4 | In Progress|  |
-| 3. QAM control panel | 1/4 | In Progress|  |
+| 3. QAM control panel | 2/4 | In Progress|  |
 
 ## Requirement Coverage
 
