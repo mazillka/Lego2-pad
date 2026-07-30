@@ -383,6 +383,7 @@ function Content() {
           max={BOUNDS.flick_threshold[1]}
           step={STEPS.flick_threshold}
           showValue
+          editableValue
           value={fieldValue("flick_threshold")}
           disabled={physicsControlsDisabled(activePreset)}
           onChange={(v) => onPhysicsFieldChange("flick_threshold", v)}
@@ -396,6 +397,7 @@ function Content() {
           max={BOUNDS.friction[1]}
           step={STEPS.friction}
           showValue
+          editableValue
           value={fieldValue("friction")}
           disabled={physicsControlsDisabled(activePreset)}
           onChange={(v) => onPhysicsFieldChange("friction", v)}
@@ -423,6 +425,7 @@ function Content() {
           max={BOUNDS.curve[1]}
           step={STEPS.curve}
           showValue
+          editableValue
           value={fieldValue("curve")}
           disabled={physicsControlsDisabled(activePreset)}
           onChange={(v) => onPhysicsFieldChange("curve", v)}
@@ -457,6 +460,7 @@ function Content() {
               max={BOUNDS.stop_speed[1]}
               step={STEPS.stop_speed}
               showValue
+              editableValue
               value={fieldValue("stop_speed")}
               disabled={physicsControlsDisabled(activePreset)}
               onChange={(v) => onPhysicsFieldChange("stop_speed", v)}
@@ -470,6 +474,7 @@ function Content() {
               max={BOUNDS.max_speed[1]}
               step={STEPS.max_speed}
               showValue
+              editableValue
               value={fieldValue("max_speed")}
               disabled={physicsControlsDisabled(activePreset)}
               onChange={(v) => onPhysicsFieldChange("max_speed", v)}
