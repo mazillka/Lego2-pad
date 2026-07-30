@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { callable, toaster, definePlugin } from "@decky/api";
-import { PanelSection, PanelSectionRow, ToggleField, SliderField, staticClasses } from "@decky/ui";
+import { PanelSection, PanelSectionRow, ToggleField, SliderField, DropdownItem, staticClasses } from "@decky/ui";
 import { FaWind } from "react-icons/fa";
 
 import { VERSION } from "./version";
@@ -13,9 +13,16 @@ import {
   physicsControlsDisabled,
   readPresetField,
   withPresetField,
+  withActivePreset,
+  withCopyToSlot,
+  presetOptions,
+  customSlotOptions,
+  presetLabel,
   quantizeToStep,
   type ConfigDoc,
   type PresetId,
+  type CustomPresetId,
+  type PhysicsField,
 } from "./panel-helpers";
 
 // `error` is present when the underlying `systemctl show` call itself
@@ -63,7 +70,7 @@ function Content() {
 
   const debouncerRef = useRef<ReturnType<typeof createDocDebouncer<ConfigDoc>> | null>(null);
   if (debouncerRef.current === null) {
-    debouncerRef.current = createDocDebouncer<ConfigDoc>(300, doSave);
+    debouncerRef.current = createDocDebouncer(300, doSave);
   }
 
   function currentDoc(): ConfigDoc | undefined {
@@ -147,7 +154,10 @@ function Content() {
     await refresh();
   }
 
-  function onFrictionChange(value: number) {
+  // Generalized over any of the four physics fields -- the Friction
+  // slider's original handler, widened to a field parameter so all four
+  // sliders share one function instead of four near-duplicates.
+  function onPhysicsFieldChange(field: PhysicsField, value: number) {
     const doc = currentDoc();
     const activePreset = doc?.active_preset ?? null;
     if (!doc || activePreset === "default" || activePreset === null) {
@@ -156,8 +166,8 @@ function Content() {
       // too since onChange can theoretically still fire.
       return;
     }
-    const quantized = quantizeToStep(value, STEPS.friction);
-    const nextDoc = withPresetField(doc, activePreset, "friction", quantized);
+    const quantized = quantizeToStep(value, STEPS[field]);
+    const nextDoc = withPresetField(doc, activePreset, field, quantized);
     pendingConfig.current = nextDoc;
     // Reflect locally so the thumb tracks the finger -- never optimistic
     // about the SAVE outcome (that's still governed by refresh() after
@@ -166,12 +176,77 @@ function Content() {
     debouncerRef.current!.schedule(nextDoc);
   }
 
+  // Shared immediate (undebounced) save path for the preset and
+  // copy-to-slot dropdowns (D-35/D-36 -- a discrete tap is a completed
+  // intent, not a drag in progress). Flush-and-merge: the pending
+  // debounced document (if any) is taken as the base and its timer is
+  // cancelled first, so a dropdown tap made during a slider settle
+  // merges both changes into ONE write instead of racing two separate
+  // saves (FRT-03 concurrency edge). Follows the same mutation-handler
+  // shape as every other RPC call: try/catch, toast on failure, always
+  // refresh() after.
+  async function saveImmediate(buildNext: (doc: ConfigDoc) => ConfigDoc): Promise<Result | undefined> {
+    const base = pendingConfig.current ?? currentDoc();
+    debouncerRef.current!.cancel();
+    if (!base) {
+      return undefined;
+    }
+    const nextDoc = buildNext(base);
+    pendingConfig.current = nextDoc;
+    setState((s) => (s ? { ...s, config: nextDoc } : s));
+    let result: Result;
+    try {
+      result = await saveConfig(nextDoc);
+      if (!result.ok) {
+        toaster.toast({ title: "ggglide", body: result.error ?? "save failed" });
+      }
+    } catch (e) {
+      result = { ok: false };
+      toaster.toast({ title: "ggglide", body: `save_config RPC failed: ${String(e)}` });
+    }
+    await refresh();
+    return result;
+  }
+
+  async function onSelectPreset(id: PresetId) {
+    // Silent on success like every other mutation (D-32) -- selecting a
+    // preset has an immediately visible effect (the sliders snap to the
+    // new values), so no confirmation toast is needed.
+    await saveImmediate((doc) => withActivePreset(doc, id));
+  }
+
+  async function onCopyToSlot(to: CustomPresetId) {
+    const doc = currentDoc();
+    if (!doc) {
+      return;
+    }
+    const from = (doc.active_preset as PresetId | undefined) ?? "default";
+    // The target slot's own stored label survives the copy (D-37) -- read
+    // it before the save so the toast can name the slot the owner
+    // actually chose, not whatever the daemon's re-read happens to settle
+    // to a tick later.
+    const label = presetLabel(doc, to);
+    const result = await saveImmediate((d) => withCopyToSlot(d, from, to));
+    if (result?.ok) {
+      // The one deliberate success toast in the panel (D-36) -- a copy
+      // has no other visible effect, so silence here would look like
+      // nothing happened.
+      toaster.toast({ title: "ggglide", body: `Copied to ${label}` });
+    }
+  }
+
   const doc = currentDoc();
   const activePreset: PresetId | null = (doc?.active_preset as PresetId | undefined) ?? null;
   const version = state?.version;
-  const frictionValue = doc
-    ? readPresetField(doc, activePreset ?? "default", "friction")
-    : DEFAULT_PRESET.friction;
+  // A safe stand-in ConfigDoc for the dropdown option builders when
+  // nothing has loaded yet (state === null) -- presetOptions/
+  // customSlotOptions already fall back to SLOT_LABELS for an absent
+  // `presets` key, so this still renders all four/three options rather
+  // than an empty list while loading.
+  const displayDoc: ConfigDoc = doc ?? { version: 2, active_preset: "default" };
+  function fieldValue(field: PhysicsField): number {
+    return doc ? readPresetField(doc, activePreset ?? "default", field) : DEFAULT_PRESET[field];
+  }
 
   return (
     <PanelSection title="ggglide">
@@ -200,6 +275,41 @@ function Content() {
         </PanelSectionRow>
       )}
       <PanelSectionRow>
+        <DropdownItem
+          label="Preset"
+          description="Which preset's physics the sliders below are tuning"
+          rgOptions={presetOptions(displayDoc)}
+          selectedOption={activePreset ?? "default"}
+          onChange={(option) => onSelectPreset(option.data)}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <DropdownItem
+          label="Copy current values to…"
+          rgOptions={customSlotOptions(displayDoc)}
+          selectedOption={null}
+          onChange={(option) => onCopyToSlot(option.data)}
+        />
+      </PanelSectionRow>
+      {physicsControlsDisabled(activePreset) && (
+        <PanelSectionRow>
+          <div>Select a custom preset to tune</div>
+        </PanelSectionRow>
+      )}
+      <PanelSectionRow>
+        <SliderField
+          label="Flick threshold"
+          description="Minimum swipe speed that counts as a flick"
+          min={BOUNDS.flick_threshold[0]}
+          max={BOUNDS.flick_threshold[1]}
+          step={STEPS.flick_threshold}
+          showValue
+          value={fieldValue("flick_threshold")}
+          disabled={physicsControlsDisabled(activePreset)}
+          onChange={(v) => onPhysicsFieldChange("flick_threshold", v)}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
         <SliderField
           label="Friction"
           description="How fast the glide slows down — higher stops sooner"
@@ -207,9 +317,36 @@ function Content() {
           max={BOUNDS.friction[1]}
           step={STEPS.friction}
           showValue
-          value={frictionValue}
+          value={fieldValue("friction")}
           disabled={physicsControlsDisabled(activePreset)}
-          onChange={onFrictionChange}
+          onChange={(v) => onPhysicsFieldChange("friction", v)}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <SliderField
+          label="Speed"
+          description="How far a flick throws the cursor"
+          min={BOUNDS.speed_scale[0]}
+          max={BOUNDS.speed_scale[1]}
+          step={STEPS.speed_scale}
+          showValue
+          editableValue
+          value={fieldValue("speed_scale")}
+          disabled={physicsControlsDisabled(activePreset)}
+          onChange={(v) => onPhysicsFieldChange("speed_scale", v)}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <SliderField
+          label="Curve"
+          description="0 = steady slowdown, 1 = front-loaded slowdown"
+          min={BOUNDS.curve[0]}
+          max={BOUNDS.curve[1]}
+          step={STEPS.curve}
+          showValue
+          value={fieldValue("curve")}
+          disabled={physicsControlsDisabled(activePreset)}
+          onChange={(v) => onPhysicsFieldChange("curve", v)}
         />
       </PanelSectionRow>
       {version !== undefined && version !== VERSION && (
