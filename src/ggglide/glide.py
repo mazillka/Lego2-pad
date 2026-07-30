@@ -527,6 +527,53 @@ class GrabWatcher(threading.Thread):
             time.sleep(self.POLL)
 
 
+class ModeWatcher(threading.Thread):
+    """Applies each mode's assigned preset on every observed desktop<->
+    gamescope transition (D-05/D-06), started unconditionally in
+    run_daemon -- unlike GrabWatcher it has no grab_in_gamescope gate, so
+    auto-switching works in the device's documented default configuration
+    (RESEARCH.md Pattern 3 / Pitfall 1).
+
+    Writes only through ConfigHolder.set_mode_preset, a single attribute
+    only this thread ever writes -- it never reads the held AppConfig,
+    edits a copy and writes the copy back, which would race a concurrent
+    SIGHUP reload and could silently revert a config the owner just saved
+    (T-01-19).
+    """
+
+    POLL = 2.0
+
+    def __init__(self, holder: ConfigHolder, probe=gamescope_running):
+        super().__init__(daemon=True, name="mode-watcher")
+        self._holder = holder
+        self._probe = probe
+        self._last_mode: str | None = None  # None: first poll always counts
+        # as a transition, so the daemon settles into the right preset
+        # without waiting for the owner to switch modes.
+
+    def _observe(self, mode: str) -> None:
+        """Transition bookkeeping for one observed mode -- extracted so
+        tests can drive it directly instead of starting the thread and
+        waiting on wall-clock polls."""
+        if mode == self._last_mode:
+            return
+        self._last_mode = mode
+        preset_id = self._holder.get().mode_presets.get(mode)
+        if preset_id is None:
+            # D-06 opt-out: the transition is still recorded (above) so the
+            # next transition is detected correctly, but the preset in
+            # effect stays in effect.
+            return
+        self._holder.set_mode_preset(preset_id)
+        log.info("mode -> %s, applying preset %s", mode, preset_id)
+
+    def run(self) -> None:
+        while True:
+            mode = "gamescope" if self._probe() else "desktop"
+            self._observe(mode)
+            time.sleep(self.POLL)
+
+
 def find_touchpad(cfg: AppConfig) -> evdev.DeviceInfo | None:
     for info in evdev.scan_devices():
         if not info.is_touchpad:
@@ -611,6 +658,15 @@ def run_daemon(holder: ConfigHolder) -> int:
         if holder.get().grab_in_gamescope:
             watcher = GrabWatcher()
             watcher.start()
+        # ModeWatcher starts unconditionally, with no dependence on
+        # grab_in_gamescope: on this device gamescope itself consumes the
+        # raw touchpad for its own cursor, so grab_in_gamescope stays false
+        # by default -- gating auto-switching on that setting the way
+        # GrabWatcher is gated would leave DMN-04 silently dead in exactly
+        # the device's expected configuration (RESEARCH.md Pitfall 1;
+        # T-01-23).
+        mode_watcher = ModeWatcher(holder)
+        mode_watcher.start()
         while True:
             cfg = holder.get()
             info = find_touchpad(cfg)
