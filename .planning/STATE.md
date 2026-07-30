@@ -5,15 +5,15 @@ milestone_name: milestone
 current_phase: 01
 current_phase_name: Daemon config foundation
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-07-30T11:39:36.459Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-07-30T11:48:29.876Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 01 execution started
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 ## Current Position
 
 Phase: 01 (Daemon config foundation) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-07-30 — Phase 01 execution started
 
-Progress: [███░░░░░░░] 25%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
@@ -60,6 +60,7 @@ Progress: [███░░░░░░░] 25%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 5min | 2 tasks | 6 files |
+| Phase 01 P02 | 4min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -74,6 +75,8 @@ Recent decisions affecting current work:
 - [Phase ?]: curve is required keyword-only in glide_steps (no default) so no call site can silently skip wiring it
 - [Phase ?]: ConfigHolder carries two independently-written attributes (_cfg, _mode_preset) with zero synchronisation primitives, safe from a SIGHUP handler
 - [Phase ?]: AppConfig.load() validates active_preset against the fixed id set and raises KeyError on a bad value, satisfying D-08's all-or-nothing reload contract
+- [Phase ?]: AppConfig.preset('default') resolves to the DEFAULT_PRESET module constant unconditionally -- immutability is structural, the on-disk value is never read
+- [Phase ?]: AppConfig.load_or_default is scoped to main()'s initial startup load only; install_sighup_reload keeps calling plain load() so a bad reload still preserves the previous in-memory config
 
 ### Pending Todos
 
@@ -97,6 +100,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T11:39:36.453Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-07-30T11:48:29.870Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None
