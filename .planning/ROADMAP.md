@@ -167,7 +167,7 @@ Phases execute in numeric order: 1 → 2 → 3
 **Goal:** A stranger can install FrickPad without SSH or build tools — packaged plugin ZIP on GitHub Releases (Decky developer-mode "Install from ZIP/URL"), daemon self-install/uninstall from the root-flagged plugin backend, and end-user install docs (incl. device_filter guidance for non-Legion hardware)
 **Requirements**: none mapped — all 18 v1 requirement IDs closed in Phases 1-3; this phase is governed by `04-CONTEXT.md`'s locked decisions D-43..D-60
 **Depends on:** Phase 3
-**Plans:** 4/5 plans executed
+**Plans:** 5/5 plans executed
 
 Plans:
 **Wave 1**
@@ -182,4 +182,4 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 04-05-PLAN.md — INSTALL.md end-user guide and the on-device verification checklist
+- [x] 04-05-PLAN.md — INSTALL.md end-user guide and the on-device verification checklist

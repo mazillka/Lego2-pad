@@ -4,17 +4,17 @@ milestone: v1.0
 milestone_name: milestone
 current_phase: 04
 current_phase_name: distribution
-status: executing
-stopped_at: Completed 04-03-PLAN.md
-last_updated: "2026-07-30T21:38:12.028Z"
+status: verifying
+stopped_at: Completed 04-05-PLAN.md
+last_updated: "2026-07-30T21:44:47.199Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 04 execution started
 progress:
   total_phases: 4
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 18
-  completed_plans: 17
-  percent: 75
+  completed_plans: 18
+  percent: 100
 ---
 
 # Project State
@@ -30,10 +30,10 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 
 Phase: 04 (distribution) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-07-30 — Phase 04 execution started
 
-Progress: [█████████░] 94%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -77,6 +77,7 @@ Progress: [█████████░] 94%
 | Phase 04 P04 | 15min | 2 tasks | 5 files |
 | Phase 04 P02 | 8min | 2 tasks | 5 files |
 | Phase 04 P03 | 22min | 2 tasks | 5 files |
+| Phase 04 P05 | 12min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -134,6 +135,8 @@ Recent decisions affecting current work:
 - [Phase ?]: 04-03: frickpad.zip.sha256 is generated from the repo root with the archive's repo-relative path, so shasum -c verifies correctly when run from the repo root
 - [Phase ?]: 04-03: deploy-plugin.sh's build-payload.sh call added before RSYNC_ARGS construction; plugin/defaults added as a sixth RSYNC_ARGS entry, never a second rsync invocation
 - [Phase ?]: 04-03: release.yml adds actions/setup-python@v5 (not in the plan's required-pin list) to pin the pytest interpreter version, alongside the six required pinned actions
+- [Phase ?]: 04-05: device_filter has no panel control this milestone -- INSTALL.md documents it as a manual config.json edit plus a service toggle/reload, not a panel workflow
+- [Phase ?]: 04-05: device/VERIFY-phase-04.md distinguishes the real sideload's capitalized ~/homebrew/plugins/FrickPad/ directory from deploy-plugin.sh's lowercase frickpad/ dev-deploy directory -- only Check 1 exercises the former
 
 ### Pending Todos
 
@@ -149,6 +152,7 @@ None yet.
 - Phase 1: device/VERIFY-phase-01.md's six checks remain open -- require the real Legion Go 2 device (PID stability across SIGHUP, live reload, glide-in-flight survival, curve feel, mode auto-switching, migration fidelity)
 - Phase 2: three backstop truths (D9-D11 in 02-02-SUMMARY.md) require the real device -- deployed get_state real-state round-trip, root-flagged systemctl execution under decky-loader's environment, and a real (non-dry-run) deploy-plugin.sh run. Deferred to device/VERIFY-phase-02.md (created in plan 02-04).
 - Phase 2: device/VERIFY-phase-02.md's nine checks remain unexecuted -- require the real Legion Go 2 device (deploy staleness, get_state true/non-cached state, toggle+reboot survival, save-without-restart, hammering under real systemd, refused-save toast)
+- Phase 4: device/VERIFY-phase-04.md's thirteen checks remain unexecuted -- require the real Legion Go 2 device (real ZIP sideload, one-press install effects, no-password confirmation, blocked-touchpad repair, D-59 live label, full-wipe uninstall, plugin-removal-is-harmless, KDE flat profile, cold end-to-end run)
 
 ### Quick Tasks Completed
 
@@ -161,6 +165,7 @@ None yet.
 | Phase | State | Resume |
 |-------|-------|--------|
 | 3 | verification_deferred_human | /gsd-verify-work 3 |
+| 4 | verification_deferred_human | /gsd-verify-work 4 |
 
 ## Deferred Items
 
@@ -172,6 +177,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T21:38:12.021Z
-Stopped at: Completed 04-03-PLAN.md
+Last session: 2026-07-30T21:44:47.191Z
+Stopped at: Completed 04-05-PLAN.md
 Resume file: None
