@@ -84,11 +84,18 @@ sleep 3
 # list of candidate remote commands, taking the first whose stdout contains
 # a version= token.
 
-CANDIDATES=(
-  "ssh \"$HOST\" 'cat ~/homebrew/logs/frickpad/*.log 2>/dev/null'"
-  "ssh \"$HOST\" 'cat ~/homebrew/logs/*.log 2>/dev/null'"
-  "ssh \"$HOST\" 'journalctl --user -u plugin_loader --no-pager -n 300 2>/dev/null'"
-  "ssh \"$HOST\" 'sudo journalctl -u plugin_loader --no-pager -n 300 2>/dev/null'"
+# Remote-side command text only -- never $HOST-interpolated, never passed
+# through a local `eval` (WR-02). Each entry stays a plain string because it
+# still needs remote-side shell features (the glob, `||`), but it is handed
+# to `ssh "$HOST" "$REMOTE_CMD"` as a normal argv element instead of being
+# spliced into a string that a local `eval` re-parses -- so a `GLIDE_HOST`
+# value containing shell metacharacters can never be interpreted as local
+# shell syntax.
+CANDIDATE_REMOTE_CMDS=(
+  'cat ~/homebrew/logs/frickpad/*.log 2>/dev/null'
+  'cat ~/homebrew/logs/*.log 2>/dev/null'
+  'journalctl --user -u plugin_loader --no-pager -n 300 2>/dev/null'
+  'sudo journalctl -u plugin_loader --no-pager -n 300 2>/dev/null'
 )
 
 DEPLOYED=""
@@ -96,14 +103,20 @@ TRIED=()
 
 if [ -n "${FRICKPAD_LOG_CMD:-}" ]; then
   TRIED+=("FRICKPAD_LOG_CMD override: $FRICKPAD_LOG_CMD")
-  OUTPUT=$(eval "$FRICKPAD_LOG_CMD" || true)
+  # FRICKPAD_LOG_CMD is an explicit operator override documented as a full
+  # shell command (may itself embed "$HOST" or an entirely different
+  # invocation) -- `bash -c` here is equivalent in capability to `eval` but
+  # keeps this local-only, deliberately-arbitrary override syntactically
+  # distinct from the CANDIDATE_REMOTE_CMDS loop below, which no longer
+  # uses eval/string-interpolated $HOST at all.
+  OUTPUT=$(bash -c "$FRICKPAD_LOG_CMD" || true)
   DEPLOYED=$(printf '%s\n' "$OUTPUT" | grep -o 'version=[0-9a-zA-Z.+-]*' | tail -1 | cut -d= -f2 || true)
 fi
 
 if [ -z "$DEPLOYED" ]; then
-  for CMD in "${CANDIDATES[@]}"; do
-    TRIED+=("$CMD")
-    OUTPUT=$(eval "$CMD" || true)
+  for REMOTE_CMD in "${CANDIDATE_REMOTE_CMDS[@]}"; do
+    TRIED+=("ssh $HOST '$REMOTE_CMD'")
+    OUTPUT=$(ssh "$HOST" "$REMOTE_CMD" || true)
     CANDIDATE_VERSION=$(printf '%s\n' "$OUTPUT" | grep -o 'version=[0-9a-zA-Z.+-]*' | tail -1 | cut -d= -f2 || true)
     if [ -n "$CANDIDATE_VERSION" ]; then
       DEPLOYED="$CANDIDATE_VERSION"
