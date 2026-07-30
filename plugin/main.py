@@ -163,6 +163,46 @@ def read_config(path: str) -> dict:
         return json.load(f)
 
 
+def _apply_target_perms(tmp: str, target: str) -> None:
+    """Make `tmp` (a not-yet-replaced temp file) match the mode and
+    ownership `target` will be expected to have once `os.replace(tmp,
+    target)` lands -- applied BEFORE the replace so the file is never
+    observable through its final path with the wrong owner or mode
+    (gap G-01-5). Mirrors ggglide.glide._apply_target_perms (D-15):
+    same signature, same branch structure, same tolerance of a failing
+    chown -- the two cannot share a module since the daemon and the
+    Decky plugin are separately deployed trees.
+
+    If `target` exists, `tmp` is chmod'd to its exact mode (masked to
+    the permission bits) and chown'd to its uid/gid -- preservation,
+    never a hardcoded default, so an owner who deliberately narrowed
+    config.json to 0600 keeps that. If `target` does not exist yet,
+    `tmp` gets mode 0644 and the uid/gid of `target`'s containing
+    directory, so a file created fresh by this root-flagged plugin
+    still ends up owned by the directory's (deck) owner rather than
+    root.
+
+    The chown call is best-effort: any OSError (PermissionError when
+    running unprivileged, as in the test suite) is swallowed so the
+    write still completes with the correct mode."""
+    try:
+        st = os.stat(target)
+    except FileNotFoundError:
+        directory = os.path.dirname(os.path.abspath(target)) or "."
+        dir_st = os.stat(directory)
+        os.chmod(tmp, 0o644)
+        try:
+            os.chown(tmp, dir_st.st_uid, dir_st.st_gid)
+        except OSError:
+            pass
+    else:
+        os.chmod(tmp, st.st_mode & 0o777)
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except OSError:
+            pass
+
+
 def atomic_write_json(path: str, data: dict) -> None:
     """Same-directory tempfile.mkstemp + os.replace, mirroring
     migrate_v1_to_v2's _atomic_write helper in src/ggglide/glide.py
@@ -173,30 +213,23 @@ def atomic_write_json(path: str, data: dict) -> None:
     never touched unless the whole write succeeded.
 
     Preserves the target's existing mode and ownership across the
-    replace (WR-04): mkstemp always creates its temp file as 0600 owned
-    by the calling process, so without this the replaced file would
-    silently narrow to root-only 0600 on every save -- the plugin
-    backend runs with the "root" flag, so this broke `deck`'s ability to
-    read config.json for on-device troubleshooting. If the target does
-    not yet exist there is nothing to preserve, so mode defaults to
-    0644 and ownership is left as whatever mkstemp already set. A
+    replace (WR-04, gap G-01-5) via `_apply_target_perms`: mkstemp
+    always creates its temp file as 0600 owned by the calling process,
+    so without this the replaced file would silently narrow to
+    root-only 0600 on every save -- the plugin backend runs with the
+    "root" flag, so this broke `deck`'s ability to read config.json for
+    on-device troubleshooting. If the target does not yet exist, mode
+    defaults to 0644 and ownership is derived from the target's
+    containing directory (gap G-01-5's remaining hole: previously
+    ownership was left as whatever mkstemp already set, i.e. root). A
     chown failure (e.g. running unprivileged, as in the test suite) is
     swallowed -- best-effort only, never fatal to the write itself."""
     directory = os.path.dirname(os.path.abspath(path)) or "."
     fd, tmp = tempfile.mkstemp(dir=directory, prefix=".ggglide-plugin-")
     try:
-        try:
-            st = os.stat(path)
-        except FileNotFoundError:
-            st = None
-        os.chmod(tmp, (st.st_mode & 0o777) if st is not None else 0o644)
-        if st is not None:
-            try:
-                os.chown(tmp, st.st_uid, st.st_gid)
-            except OSError:
-                pass
         with os.fdopen(fd, "w") as f:
             json.dump(data, f, indent=2)
+        _apply_target_perms(tmp, path)
         os.replace(tmp, path)
     except BaseException:
         try:
