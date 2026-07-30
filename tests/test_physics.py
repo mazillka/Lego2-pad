@@ -1,6 +1,8 @@
 import math
 
-from ggglide.physics import flick_velocity, glide_steps
+import pytest
+
+from ggglide.physics import MAX_TICKS, flick_velocity, glide_steps
 
 
 def linear_samples(vx, vy, n=10, dt=0.005, t0=100.0):
@@ -64,3 +66,78 @@ def test_glide_steps_carries_fractional_remainder():
     steps = list(glide_steps(30.0, 0.0, friction=0.0, curve=1.0,
                              stop_speed=1.0, max_speed=2000.0, tick=0.008))
     assert sum(dx for dx, _ in steps) >= 400  # ~0.24*2000=480 minus rounding slack
+
+
+@pytest.mark.parametrize("curve", [0.0, 0.25, 0.5, 0.75, 1.0])
+def test_glide_steps_distance_preserved_across_curve(curve):
+    # Same footing as test_glide_steps_total_distance_matches_integral:
+    # total distance stays within the same discretisation tolerance at
+    # every point on the curve dial, not just the exponential endpoint.
+    steps = list(glide_steps(1000.0, 0.0, friction=4.0, curve=curve,
+                             stop_speed=10.0, max_speed=99999.0, tick=0.008))
+    total_dx = sum(dx for dx, _ in steps)
+    assert abs(total_dx - 1000.0 / 4.0) < 15.0  # tolerance: discrete + stop_speed cutoff
+
+
+def test_glide_steps_linear_curve_terminates_at_ramp_duration():
+    # curve=0.0 is a straight ramp to zero at t = 2/friction; it must not
+    # trail off past that duration (computed, not hardcoded, so it tracks
+    # the tick constant if that ever changes).
+    friction = 4.0
+    tick = 0.008
+    steps = list(glide_steps(1000.0, 0.0, friction=friction, curve=0.0,
+                             stop_speed=10.0, max_speed=99999.0, tick=tick))
+    max_ticks_expected = math.ceil((2.0 / friction) / tick) + 2
+    assert len(steps) <= max_ticks_expected
+
+
+def test_glide_steps_exponential_tail_outlasts_linear_ramp():
+    # curve=1.0's long exponential tail must take strictly more ticks than
+    # curve=0.0's steady linear ramp for identical inputs.
+    friction = 4.0
+    tick = 0.008
+    linear = list(glide_steps(1000.0, 0.0, friction=friction, curve=0.0,
+                              stop_speed=10.0, max_speed=99999.0, tick=tick))
+    exponential = list(glide_steps(1000.0, 0.0, friction=friction, curve=1.0,
+                                   stop_speed=10.0, max_speed=99999.0, tick=tick))
+    assert len(exponential) > len(linear)
+
+
+def test_glide_steps_curve_one_is_more_front_loaded_than_curve_zero():
+    # "Front-loaded" (curve=1.0) vs "steady" (curve=0.0): the fraction of
+    # total distance emitted in each glide's own first quarter of ticks is
+    # strictly higher for the exponential shape. Scale-free by construction
+    # so it doesn't depend on the two glides having the same tick count.
+    friction = 4.0
+    tick = 0.008
+    linear = list(glide_steps(1000.0, 0.0, friction=friction, curve=0.0,
+                              stop_speed=10.0, max_speed=99999.0, tick=tick))
+    exponential = list(glide_steps(1000.0, 0.0, friction=friction, curve=1.0,
+                                   stop_speed=10.0, max_speed=99999.0, tick=tick))
+
+    def first_quarter_fraction(steps):
+        total = sum(abs(dx) for dx, _ in steps)
+        quarter_len = max(1, len(steps) // 4)
+        first_quarter = sum(abs(dx) for dx, _ in steps[:quarter_len])
+        return first_quarter / total if total else 0.0
+
+    assert first_quarter_fraction(exponential) > first_quarter_fraction(linear)
+
+
+def test_glide_steps_zero_friction_zero_curve_hits_max_ticks():
+    # Linear component at friction=0 is defined as constant 1.0 (no decay),
+    # matching the exponential component's own friction=0 behaviour --
+    # must not divide by zero and must still be bounded by MAX_TICKS.
+    steps = list(glide_steps(1000.0, 0.0, friction=0.0, curve=0.0,
+                             stop_speed=10.0, max_speed=2000.0, tick=0.008))
+    assert len(steps) == MAX_TICKS
+
+
+@pytest.mark.parametrize("curve", [0.0, 0.25, 0.5, 0.75, 1.0])
+def test_glide_steps_preserves_direction_at_every_curve(curve):
+    # A flick with a negative vy must yield only non-positive dy values,
+    # regardless of the decay shape blend.
+    steps = list(glide_steps(0.0, -1000.0, friction=4.0, curve=curve,
+                             stop_speed=10.0, max_speed=99999.0, tick=0.008))
+    assert steps  # sanity: the glide actually produced steps to check
+    assert all(dy <= 0 for _, dy in steps)
