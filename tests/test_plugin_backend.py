@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import json
 from pathlib import Path
 
@@ -464,3 +465,169 @@ def test_save_config_reload_command_failure_returns_error_but_file_stays_written
     assert result["ok"] is False
     assert result["error"]
     assert json.loads(target.read_text()) == data
+
+
+# --- Hammering: 20 interleaved mutating calls (BCK-05) ---
+
+
+def _assert_no_interleaved_command_groups(calls):
+    """Decompose a recorded argv list into per-call command groups and
+    assert none is interleaved into another: a toggle group is always
+    exactly (start, enable) or (stop, disable) as two consecutive
+    entries; a save group is always exactly one (kill, ...) entry."""
+    i = 0
+    while i < len(calls):
+        verb = calls[i][1]
+        if verb in ("start", "stop"):
+            assert i + 1 < len(calls), f"truncated toggle group at index {i}: {calls[i:]}"
+            pair_verb = calls[i + 1][1]
+            expected_pair = {"start": "enable", "stop": "disable"}[verb]
+            assert pair_verb == expected_pair, (
+                f"toggle group interleaved or malformed at index {i}: {calls[i:i + 2]}"
+            )
+            i += 2
+        elif verb == "kill":
+            i += 1
+        else:
+            raise AssertionError(f"unexpected command at index {i}: {calls[i]}")
+
+
+def test_twenty_interleaved_mutating_calls_do_not_raise_or_interleave(tmp_path, monkeypatch):
+    target = tmp_path / "config.json"
+    target.write_text(json.dumps(_example_config()))
+
+    fake = _RecordingRunner(delay=0.001)
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(target)
+
+        coros = []
+        for i in range(20):
+            if i % 2 == 0:
+                coros.append(p.toggle_service(i % 4 == 0))
+            else:
+                doc = _example_config()
+                doc["_test_marker"] = i  # distinguishable per-save marker
+                coros.append(p.save_config(doc))
+        return await asyncio.gather(*coros)
+
+    results = asyncio.run(run())
+
+    assert len(results) == 20
+    for r in results:
+        assert isinstance(r, dict)
+        assert "ok" in r
+        assert r["ok"] is True
+
+    _assert_no_interleaved_command_groups(fake.calls)
+
+    # Submission order is preserved: the file left on disk carries the
+    # last-submitted save's marker (i=19, the highest odd index) and
+    # parses as a single valid JSON document, not a blend of two.
+    on_disk = json.loads(target.read_text())
+    assert on_disk["_test_marker"] == 19
+
+
+# --- Reads are never blocked by a slow or stuck write (D-24) ---
+
+
+def test_get_state_completes_while_mutating_verb_holds_lock(tmp_path, monkeypatch):
+    target = tmp_path / "config.json"
+    target.write_text(json.dumps(_example_config()))
+
+    async def fake_run_command(*argv, timeout=None):
+        return (0, "ActiveState=active\nSubState=running\nUnitFileState=enabled\nMainPID=1\n", "")
+
+    monkeypatch.setattr(plugin, "run_command", fake_run_command)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(target)
+        p._version = "test"
+
+        release = asyncio.Event()
+
+        async def blocking_runner(*argv, timeout=None):
+            await release.wait()
+            return (0, "", "")
+
+        monkeypatch.setattr(plugin, "_command_runner", blocking_runner)
+
+        toggle_task = asyncio.create_task(p.toggle_service(True))
+        await asyncio.sleep(0.01)  # let toggle_task acquire the lock and block
+
+        # get_state must complete before release is ever set -- proving
+        # it never waited on self._lock.
+        get_state_result = await asyncio.wait_for(p.get_state(), timeout=1.0)
+
+        release.set()
+        await toggle_task
+        return get_state_result
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+
+
+# --- A hung subprocess releases the lock via its timeout (BCK-05) ---
+
+
+def test_never_returning_command_runner_releases_lock_via_timeout(monkeypatch):
+    monkeypatch.setattr(plugin, "SUBPROCESS_TIMEOUT", 0.05)
+
+    async def never_returning_runner(*argv, timeout=None):
+        await asyncio.Event().wait()  # never set -- this call never completes
+
+    async def run():
+        p = await _make_plugin()
+        monkeypatch.setattr(plugin, "_command_runner", never_returning_runner)
+
+        loop = asyncio.get_event_loop()
+        start = loop.time()
+        result1 = await p.toggle_service(True)
+        elapsed = loop.time() - start
+
+        # A subsequent mutating call on the SAME plugin (same lock) still
+        # acquires it -- the timeout released it rather than holding it.
+        fake = _RecordingRunner()
+        monkeypatch.setattr(plugin, "_command_runner", fake)
+        result2 = await p.toggle_service(True)
+
+        return result1, elapsed, result2, fake.calls
+
+    result1, elapsed, result2, calls = asyncio.run(run())
+    assert result1["ok"] is False
+    # Roughly the (patched) configured timeout -- not the real 5s default,
+    # and not stuck forever.
+    assert elapsed < 2.0
+    assert result2 == {"ok": True}
+    assert calls == [
+        (plugin.SYSTEMCTL, "start", plugin.UNIT),
+        (plugin.SYSTEMCTL, "enable", plugin.UNIT),
+    ]
+
+
+# --- Uninstall is a deliberate, provable no-op (T-02-04-01) ---
+
+
+def test_uninstall_source_does_not_reference_daemon_assets():
+    source = inspect.getsource(plugin.Plugin._uninstall)
+    assert plugin.DEFAULT_CONFIG_PATH not in source
+    assert "config.json" not in source
+    assert plugin.UNIT not in source
+    assert "_command_runner" not in source
+
+
+def test_uninstall_leaves_config_file_untouched(tmp_path):
+    target = tmp_path / "config.json"
+    original = b'{"untouched": true}'
+    target.write_bytes(original)
+
+    async def run():
+        p = await _make_plugin()
+        p._config_path = str(target)
+        await p._uninstall()
+
+    asyncio.run(run())
+    assert target.read_bytes() == original
