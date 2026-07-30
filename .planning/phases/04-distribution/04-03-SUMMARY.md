@@ -146,6 +146,10 @@ No environment variables or secrets are required — `GITHUB_TOKEN` is CI-epheme
 
 `release/frickpad.zip` and its checksum are producible on demand and structurally verified; the release pipeline is ready to run on the first tag push once the repository's Actions settings are confirmed by the user. Plan 04-05 (docs and device verification) can now write INSTALL.md's checksum-verification instructions against the real `package-release.sh` output and reference this plan's release workflow. Deferred to device-only verification (not achievable from the Mac): whether Decky Loader's "Install from ZIP/URL" actually accepts `frickpad.zip` and whether the installed plugin list entry renders as `FrickPad` — tracked in `device/VERIFY-phase-04.md` per this plan's own `<verification>` section, and a live tag-push through GitHub Actions has not yet been exercised (deferred to the user's first real release tag, per `user_setup`).
 
+## Self-Check: PASSED
+
+All created/modified files found on disk; all task and summary commits found in git log.
+
 ---
 *Phase: 04-distribution*
 *Completed: 2026-07-30*
