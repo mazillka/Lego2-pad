@@ -7,6 +7,7 @@ The inertia daemon already works on the device; this milestone makes it tunable 
 ## Phases
 
 **Phase Numbering:**
+
 - Integer phases (1, 2, 3): Planned milestone work
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 
@@ -19,52 +20,74 @@ Decimal phases appear between their surrounding integers in numeric order.
 ## Phase Details
 
 ### Phase 1: Daemon config foundation
+
 **Goal**: The daemon takes configuration changes from an outside writer while it is running — no restart, no lost tuning — and understands presets and per-mode assignment on its own.
 **Depends on**: Nothing (first phase)
 **Requirements**: DMN-01, DMN-02, DMN-03, DMN-04, DMN-05
 **Success Criteria** (what must be TRUE):
+
   1. Editing `config.json` and sending SIGHUP changes flick behavior on the very next flick — the service is never restarted, the touchpad grab is never dropped, and a glide in flight is not disturbed.
   2. Moving `curve` from 0 toward 1 visibly changes how a flick decays (steady vs. front-loaded) while the flick still travels about the same distance.
   3. `config.json` carries an immutable `default` preset plus 3 custom slots, and the daemon runs whichever preset the config points at.
   4. Dropping from desktop into Game Mode (and back) makes the daemon apply that mode's assigned preset by itself, with no manual action and no Decky involved.
   5. An existing flat v1 `config.json` loads without error, is upgraded to v2, and every previously tuned value is still in effect afterward.
+
 **Plans**: 4 plans
 
 Plans:
+**Wave 1**
+
 - [ ] 01-01-PLAN.md — Tracer: config v2 spine, SIGHUP hot-reload, curve physics
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 01-02-PLAN.md — Immutable `default` preset and config v2 validation
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 01-03-PLAN.md — v1 to v2 migration with backup
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 01-04-PLAN.md — Mode auto-switching, live threshold, on-device checklist
 
 ### Phase 2: Plugin backend and deploy loop
+
 **Goal**: A root-flagged ggglide plugin installs on the device with one command and its three verbs drive the real daemon — verified through the deployed plugin, not over SSH.
 **Depends on**: Phase 1
 **Requirements**: BCK-01, BCK-02, BCK-03, BCK-04, BCK-05, DPL-01, DPL-02
 **Success Criteria** (what must be TRUE):
+
   1. One command builds on the mac, syncs to `~/homebrew/plugins/ggglide`, restarts `plugin_loader`, and ggglide appears in the QAM plugin list — and the installed build reports its own version, so "not deployed" is never mistaken for "not working".
   2. Asking the deployed plugin for state returns the daemon's true systemd status and current config values; stopping the service by hand shows up on the next read instead of stale optimistic state.
   3. Toggling from the plugin genuinely stops and starts `ggglide.service` — inertia dies when off, works again when on, and survives a reboot in whichever state it was left.
   4. Saving from the plugin writes `config.json` and the running daemon is applying the new physics about a second later, with no restart.
   5. Hammering the verbs (repeated toggles, many saves in a row) never freezes the Quick Access Menu or the other installed Decky plugins.
+
 **Plans**: TBD
 
 Plans:
+
 - [ ] TBD (set by /gsd-plan-phase 2)
 
 ### Phase 3: QAM control panel
+
 **Goal**: The owner tunes touchpad inertia entirely from the Quick Access Menu — live, without a Save button, without SSH.
 **Depends on**: Phase 2
 **Requirements**: FRT-01, FRT-02, FRT-03, FRT-04, FRT-05, FRT-06
 **Success Criteria** (what must be TRUE):
+
   1. User flips the daemon on/off from the QAM and reads its real status there.
   2. User drags threshold, friction, speed, and curve sliders and feels the change on the next flick shortly after letting go — no Save button, and a single settle produces a single write rather than a storm.
   3. User selects a preset and saves current values into a custom slot; trying to overwrite `default` is refused rather than silently accepted.
   4. User assigns which preset desktop and Game Mode each use, and switching modes then picks up the assigned preset.
   5. Advanced settings (stop_speed, max_speed, tap-click) stay collapsed until asked for and apply the same way; anything the backend refuses appears as a toast instead of failing silently.
+
 **Plans**: TBD
 **UI hint**: yes
 
 Plans:
+
 - [ ] TBD (set by /gsd-plan-phase 3)
 
 ## Progress
