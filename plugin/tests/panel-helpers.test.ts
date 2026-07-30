@@ -452,6 +452,15 @@ test("readModePreset: returns the stored preset id when set, and 'none' when the
   assert.strictEqual(readModePreset(docMissingKey, "gamescope"), "none");
 });
 
+test("readModePreset: falls back to 'none' when the stored value is not a known preset id (hand-edited config.json corruption, WR-03)", () => {
+  const docCorrupted: ConfigDoc = {
+    version: 2,
+    active_preset: "default",
+    mode_presets: { desktop: "some-typo", gamescope: null } as unknown as ConfigDoc["mode_presets"],
+  };
+  assert.strictEqual(readModePreset(docCorrupted, "desktop"), "none");
+});
+
 test("withModePreset: a round-tripped document still satisfies the backend's structural rules (version 2, active_preset known, every mode_presets value null-or-known-id, every preset slot an object)", () => {
   let doc = withModePreset(FULL_DOC, "desktop", "custom2");
   doc = withModePreset(doc, "gamescope", "none");

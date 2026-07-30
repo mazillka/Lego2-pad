@@ -343,7 +343,10 @@ export function withModePreset(doc: ConfigDoc, mode: "desktop" | "gamescope", ch
 // `selectedOption` directly (RESEARCH Pitfall 3).
 export function readModePreset(doc: ConfigDoc, mode: "desktop" | "gamescope"): ModeChoice {
   const value = doc.mode_presets?.[mode];
-  return value ?? "none";
+  if (typeof value === "string" && (PRESET_IDS as readonly string[]).includes(value)) {
+    return value as PresetId;
+  }
+  return "none";
 }
 
 // --- Shared per-document debounce (D-31) ---
