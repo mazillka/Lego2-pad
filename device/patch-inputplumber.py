@@ -35,9 +35,13 @@ PATTERN = re.compile(
 
 def main() -> int:
     src = open(CONF).read()
-    out, n = PATTERN.subn("", src)
-    if n == 0:
-        print("already patched — touchpad block entry not present")
+    out, n_block = PATTERN.subn("", src)
+    # Also drop IP's virtual touchpad target: Steam receiving touches as a
+    # separate device produces a parasitic second input stream in Game Mode
+    # (cursor-icon flapping, tap haptics) alongside the raw evdev touchpad.
+    out, n_target = re.subn(r"^  - touchpad\n", "", out, flags=re.M)
+    if n_block == 0 and n_target == 0:
+        print("already patched — nothing to change")
         return 0
     if not os.path.exists(BACKUP):
         shutil.copy(CONF, BACKUP)
@@ -47,7 +51,8 @@ def main() -> int:
     finally:
         subprocess.run(["steamos-readonly", "enable"], check=True)
     subprocess.run(["systemctl", "restart", "inputplumber"], check=True)
-    print(f"patched {CONF} (removed {n} touchpad block entry), inputplumber restarted")
+    print(f"patched {CONF} (touchpad block entries: {n_block}, "
+          f"touchpad targets: {n_target}), inputplumber restarted")
     return 0
 
 

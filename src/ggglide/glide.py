@@ -37,7 +37,9 @@ class Config:
     speed_scale: float = 0.15        # touchpad units -> pixels
     tick: float = 0.008              # sec (~125 Hz)
     device_filter: str = ""          # substring of device name
-    grab_in_gamescope: bool = True   # EVIOCGRAB touchpad while Game Mode runs
+    grab_in_gamescope: bool = False  # experimental: EVIOCGRAB touchpad in Game Mode.
+    # On Legion Go 2 gamescope itself consumes the raw touchpad for its
+    # cursor, so grabbing makes the pointer vanish — leave off there.
 
     @classmethod
     def load(cls, path: str | None) -> "Config":
