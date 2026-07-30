@@ -194,6 +194,112 @@ export function withPresetField(
   return next;
 }
 
+// --- Preset-domain builders: active-preset switch, copy-to-slot ---
+
+// Sets active_preset on a full deep copy; every other key and slot is
+// carried through untouched. Calling this with the id already active still
+// produces a fresh deep copy, but one that is deep-equal to the input --
+// the builder deliberately does not short-circuit (see 03-02-PLAN.md's
+// flagged idempotency assumption).
+export function withActivePreset(doc: ConfigDoc, id: PresetId): ConfigDoc {
+  const next: ConfigDoc = structuredClone(doc);
+  next.active_preset = id;
+  return next;
+}
+
+const PHYSICS_FIELDS: readonly PhysicsField[] = [
+  "flick_threshold",
+  "friction",
+  "speed_scale",
+  "curve",
+  "stop_speed",
+  "max_speed",
+];
+
+// Boolean counterpart to readPresetField -- same fallback semantics
+// (immutable id always resolves to DEFAULT_PRESET, a missing slot/field
+// falls back to DEFAULT_PRESET's own value), kept private since only
+// withCopyToSlot needs to read the one boolean preset field.
+function readPresetTapClick(doc: ConfigDoc, presetId: PresetId): boolean {
+  if (presetId === "default") {
+    return DEFAULT_PRESET.tap_click_in_gamescope;
+  }
+  const slot = doc.presets?.[presetId];
+  const value = slot?.tap_click_in_gamescope;
+  return typeof value === "boolean" ? value : DEFAULT_PRESET.tap_click_in_gamescope;
+}
+
+// Copies the six physics fields plus tap_click_in_gamescope from `from`
+// into the `to` slot on a full deep copy. `to` is typed to CustomPresetId
+// only -- writing into the immutable id is a compile error, not a runtime
+// guard (T-03-05/T-03-06). The target slot's own stored `label` (and
+// anything else living in that slot) survives untouched: this builder
+// merges into the existing slot rather than replacing it. If the target
+// slot doesn't exist yet it is seeded from DEFAULT_PRESET plus its
+// positional SLOT_LABELS label first, exactly like withPresetField does.
+// Reading through readPresetField/readPresetTapClick means a partial or
+// entirely-missing source slot (including the never-persisted "default"
+// slot) still yields the daemon's own defaults rather than undefined.
+export function withCopyToSlot(doc: ConfigDoc, from: PresetId, to: CustomPresetId): ConfigDoc {
+  const next: ConfigDoc = structuredClone(doc);
+  const existingTarget = next.presets?.[to];
+  const baseTarget: PresetDoc = existingTarget ?? { ...DEFAULT_PRESET, label: SLOT_LABELS[to] };
+  const updated: PresetDoc = { ...baseTarget };
+  for (const field of PHYSICS_FIELDS) {
+    updated[field] = readPresetField(doc, from, field);
+  }
+  updated.tap_click_in_gamescope = readPresetTapClick(doc, from);
+  next.presets = { ...(next.presets ?? {}), [to]: updated };
+  return next;
+}
+
+// --- Preset-domain option builders (dropdown option lists) ---
+
+export interface PresetOption {
+  data: PresetId;
+  label: string;
+}
+
+export interface CustomPresetOption {
+  data: CustomPresetId;
+  label: string;
+}
+
+// Resolves a single id's display label: the hardcoded "Default" for the
+// immutable id (its slot, even if the document happens to carry one, is
+// never read -- mirrors readPresetField), and the stored `label` for a
+// custom slot, falling back to SLOT_LABELS when the slot or its label is
+// missing. Never writes a label -- there is no exported builder in this
+// module that assigns `label` from anything the owner typed (D-37: label
+// editing is not offered from the QAM).
+export function presetLabel(doc: ConfigDoc, id: PresetId): string {
+  if (id === "default") {
+    return "Default";
+  }
+  const slot = doc.presets?.[id];
+  const label = slot?.label;
+  return typeof label === "string" ? label : SLOT_LABELS[id];
+}
+
+// Builds the option list from the fixed PRESET_IDS tuple, never from
+// Object.keys(doc.presets) -- this is what makes an empty option list
+// unreachable even when a hand-edited config.json omits `presets`
+// entirely, and what keeps a hand-edited document that dropped a slot
+// from silently shrinking the dropdown.
+export function presetOptions(doc: ConfigDoc): PresetOption[] {
+  return PRESET_IDS.map((id) => ({ data: id, label: presetLabel(doc, id) }));
+}
+
+// Same id-tuple-derived discipline as presetOptions, restricted to the
+// three custom slots -- the immutable id is never a copy-to-slot target
+// (D-36), so it is never offered here either.
+export function customSlotOptions(doc: ConfigDoc): CustomPresetOption[] {
+  return PRESET_IDS.filter((id): id is CustomPresetId => id !== "default").map((id) => ({
+    data: id,
+    label: presetLabel(doc, id),
+  }));
+}
+
 // --- Shared per-document debounce (D-31) ---
 
 // The injection seam tests drive: any object exposing setTimeout/

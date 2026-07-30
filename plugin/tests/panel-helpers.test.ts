@@ -13,6 +13,11 @@ import {
   readPresetField,
   quantizeToStep,
   withPresetField,
+  withActivePreset,
+  withCopyToSlot,
+  presetOptions,
+  customSlotOptions,
+  presetLabel,
   createDocDebouncer,
   createSequenceGuard,
   physicsControlsDisabled,
@@ -211,6 +216,138 @@ test("withPresetField: never introduces a slot for the immutable id into a docum
   const next = withPresetField(doc, "custom1", "friction", 6.0);
 
   assert.strictEqual("default" in (next.presets ?? {}), false);
+});
+
+// --- withActivePreset: full-document preservation + idempotency ---
+
+test("withActivePreset: sets active_preset, preserves every other top-level key and every preset slot", () => {
+  const next = withActivePreset(FULL_DOC, "custom2");
+
+  assert.strictEqual(next.active_preset, "custom2");
+  assert.deepStrictEqual(next.presets, FULL_DOC.presets);
+  assert.strictEqual(next.tick, FULL_DOC.tick);
+  assert.strictEqual(next.device_filter, FULL_DOC.device_filter);
+  assert.strictEqual(next.some_future_flag, true);
+
+  // The original document must be untouched (deep copy, not mutation).
+  assert.strictEqual(FULL_DOC.active_preset, "custom1");
+});
+
+test("withActivePreset: re-selecting the already-active id returns a document deep-equal to the input (FRT-03 idempotency edge)", () => {
+  const next = withActivePreset(FULL_DOC, "custom1");
+  assert.deepStrictEqual(next, FULL_DOC);
+});
+
+// --- withCopyToSlot ---
+
+test("withCopyToSlot: copies physics fields and tap_click_in_gamescope from source into target, preserving the target's own label and every other slot/top-level key", () => {
+  const next = withCopyToSlot(FULL_DOC, "custom1", "custom2");
+
+  assert.strictEqual(next.presets!.custom2!.flick_threshold, FULL_DOC.presets!.custom1!.flick_threshold);
+  assert.strictEqual(next.presets!.custom2!.friction, FULL_DOC.presets!.custom1!.friction);
+  assert.strictEqual(next.presets!.custom2!.speed_scale, FULL_DOC.presets!.custom1!.speed_scale);
+  assert.strictEqual(next.presets!.custom2!.curve, FULL_DOC.presets!.custom1!.curve);
+  assert.strictEqual(next.presets!.custom2!.stop_speed, FULL_DOC.presets!.custom1!.stop_speed);
+  assert.strictEqual(next.presets!.custom2!.max_speed, FULL_DOC.presets!.custom1!.max_speed);
+  assert.strictEqual(next.presets!.custom2!.tap_click_in_gamescope, FULL_DOC.presets!.custom1!.tap_click_in_gamescope);
+
+  // The target slot's OWN label must survive the copy -- this is the
+  // load-bearing assertion for T-03-05 (see 03-02-SUMMARY.md for the
+  // observed-red-then-reverted proof this line actually guards it).
+  assert.strictEqual(next.presets!.custom2!.label, "Custom 2");
+
+  assert.deepStrictEqual(next.presets!.custom1, FULL_DOC.presets!.custom1);
+  assert.deepStrictEqual(next.presets!.custom3, FULL_DOC.presets!.custom3);
+  assert.strictEqual(next.tick, FULL_DOC.tick);
+  assert.strictEqual(next.some_future_flag, true);
+
+  // The original document must be untouched (deep copy, not mutation).
+  assert.strictEqual(FULL_DOC.presets!.custom2!.friction, 2.5);
+});
+
+test("withCopyToSlot: sourcing from the immutable preset copies DEFAULT_PRESET's values and never adds a default slot to the document", () => {
+  const doc: ConfigDoc = {
+    version: 2,
+    active_preset: "default",
+    presets: {
+      custom1: { ...DEFAULT_PRESET, label: "Custom 1", friction: 9.9, tap_click_in_gamescope: false },
+    },
+  };
+  const next = withCopyToSlot(doc, "default", "custom1");
+
+  assert.strictEqual(next.presets!.custom1!.friction, DEFAULT_PRESET.friction);
+  assert.strictEqual(next.presets!.custom1!.flick_threshold, DEFAULT_PRESET.flick_threshold);
+  assert.strictEqual(next.presets!.custom1!.tap_click_in_gamescope, DEFAULT_PRESET.tap_click_in_gamescope);
+  assert.strictEqual(next.presets!.custom1!.label, "Custom 1");
+
+  assert.strictEqual("default" in (next.presets ?? {}), false);
+});
+
+test("withCopyToSlot: into a slot the document does not yet carry seeds it from DEFAULT_PRESET with its positional label, then applies the copied physics", () => {
+  const doc: ConfigDoc = {
+    version: 2,
+    active_preset: "custom1",
+    presets: {
+      custom1: { ...DEFAULT_PRESET, label: "Custom 1", friction: 7.0 },
+    },
+  };
+  const next = withCopyToSlot(doc, "custom1", "custom3");
+
+  assert.strictEqual(next.presets!.custom3!.label, "Custom 3");
+  assert.strictEqual(next.presets!.custom3!.friction, 7.0);
+  assert.strictEqual(next.presets!.custom3!.flick_threshold, DEFAULT_PRESET.flick_threshold);
+});
+
+// --- presetOptions / customSlotOptions / presetLabel ---
+
+test("presetOptions: returns four options in PRESET_IDS order, 'Default' for the immutable id, stored labels for custom slots", () => {
+  const options = presetOptions(FULL_DOC);
+
+  assert.deepStrictEqual(
+    options.map((o) => o.data),
+    ["default", "custom1", "custom2", "custom3"],
+  );
+  assert.strictEqual(options[0].label, "Default");
+  assert.strictEqual(options[1].label, "Custom 1");
+  assert.strictEqual(options[2].label, "Custom 2");
+  assert.strictEqual(options[3].label, "Custom 3");
+});
+
+test("presetOptions: a document with no presets key at all still returns four options (option set comes from the id tuple, never the document's keys)", () => {
+  const doc: ConfigDoc = { version: 2, active_preset: "default" };
+  const options = presetOptions(doc);
+
+  assert.strictEqual(options.length, 4);
+  assert.deepStrictEqual(
+    options.map((o) => o.data),
+    [...PRESET_IDS],
+  );
+  assert.strictEqual(options[1].label, "Custom 1");
+});
+
+test("customSlotOptions: returns exactly the three custom slots in order, never the immutable id", () => {
+  const options = customSlotOptions(FULL_DOC);
+
+  assert.deepStrictEqual(
+    options.map((o) => o.data),
+    ["custom1", "custom2", "custom3"],
+  );
+  assert.ok(!options.some((o) => (o.data as string) === "default"));
+});
+
+test("presetLabel: falls back to SLOT_LABELS when a slot is missing entirely or when it lacks its own label", () => {
+  const docNoSlot: ConfigDoc = { version: 2, active_preset: "default", presets: {} };
+  assert.strictEqual(presetLabel(docNoSlot, "custom2"), "Custom 2");
+
+  const docSlotNoLabel: ConfigDoc = {
+    version: 2,
+    active_preset: "default",
+    presets: { custom3: { ...DEFAULT_PRESET } as PresetDoc },
+  };
+  delete (docSlotNoLabel.presets!.custom3 as Record<string, unknown>).label;
+  assert.strictEqual(presetLabel(docSlotNoLabel, "custom3"), "Custom 3");
+
+  assert.strictEqual(presetLabel(FULL_DOC, "default"), "Default");
 });
 
 // --- readPresetField ---
