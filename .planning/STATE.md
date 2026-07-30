@@ -4,17 +4,17 @@ milestone: v1.0
 milestone_name: milestone
 current_phase: 01
 current_phase_name: Daemon config foundation
-status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-07-30T11:57:10.225Z"
+status: verifying
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-07-30T12:08:28.766Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 01 execution started
 progress:
   total_phases: 3
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 4
-  completed_plans: 3
-  percent: 0
+  completed_plans: 4
+  percent: 33
 ---
 
 # Project State
@@ -30,10 +30,10 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 
 Phase: 01 (Daemon config foundation) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-07-30 — Phase 01 execution started
 
-Progress: [████████░░] 75%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -62,6 +62,7 @@ Progress: [████████░░] 75%
 | Phase 01 P01 | 5min | 2 tasks | 6 files |
 | Phase 01 P02 | 4min | 2 tasks | 4 files |
 | Phase 01 P03 | 8min | 2 tasks | 5 files |
+| Phase 01 P04 | 3min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -80,6 +81,9 @@ Recent decisions affecting current work:
 - [Phase ?]: AppConfig.load_or_default is scoped to main()'s initial startup load only; install_sighup_reload keeps calling plain load() so a bad reload still preserves the previous in-memory config
 - [Phase ?]: 01-03: v1->v2 migration backup uses sibling-bak (config.json.v1.bak beside the config, overwritten by subsequent migrations) per user checkpoint decision
 - [Phase ?]: 01-03: a version-absent config document is unconditionally treated as v1 and migrated, even if it looks v2-shaped -- required updating a Plan 02 test fixture to declare version:2 explicitly
+- [Phase ?]: 01-04: ModeWatcher starts unconditionally in run_daemon with no grab_in_gamescope gate -- auto-switching must work with the device's documented default (grab_in_gamescope: false)
+- [Phase ?]: 01-04: read_loop now owns TouchTracker construction/rebuild (moved out of run_daemon); rebuild is idle-gated on tracker.is_touching via the extracted _rebuild_tracker(tracker, snapshot) helper
+- [Phase ?]: 01-04: ModeWatcher writes only through ConfigHolder.set_mode_preset, never a read-modify-write of the held AppConfig, so it cannot race a concurrent SIGHUP reload
 
 ### Pending Todos
 
@@ -92,6 +96,7 @@ None yet.
 - Phase 2: Root-flag subprocess environment on Decky Loader v3.2.8-pre1 is sparsely documented (loader issues #756, #392) — `systemctl` may behave differently than over SSH. Use absolute binary paths and sanitized `env=`.
 - Phase 2: Deploy staleness (CEF frontend cache, `plugin_loader` needing restart) can mask real failures — version reporting is a Phase 2 success criterion for this reason.
 - Carried tech debt from daemon review: identity-guard in Glider's OSError branch, injection seam for Glider tests, `swipe.bin` fixture.
+- Phase 1: device/VERIFY-phase-01.md's six checks remain open -- require the real Legion Go 2 device (PID stability across SIGHUP, live reload, glide-in-flight survival, curve feel, mode auto-switching, migration fidelity)
 
 ## Deferred Items
 
@@ -103,6 +108,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T11:57:10.220Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-07-30T12:08:28.761Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None
