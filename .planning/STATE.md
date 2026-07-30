@@ -5,15 +5,15 @@ milestone_name: milestone
 current_phase: 04
 current_phase_name: distribution
 status: executing
-stopped_at: Completed 04-02-PLAN.md
-last_updated: "2026-07-30T21:29:21.543Z"
+stopped_at: Completed 04-03-PLAN.md
+last_updated: "2026-07-30T21:38:12.028Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 04 execution started
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 18
-  completed_plans: 16
+  completed_plans: 17
   percent: 75
 ---
 
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 ## Current Position
 
 Phase: 04 (distribution) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-07-30 — Phase 04 execution started
 
-Progress: [█████████░] 89%
+Progress: [█████████░] 94%
 
 ## Performance Metrics
 
@@ -76,6 +76,7 @@ Progress: [█████████░] 89%
 | Phase 04 P01 | 35min | 2 tasks | 7 files |
 | Phase 04 P04 | 15min | 2 tasks | 5 files |
 | Phase 04 P02 | 8min | 2 tasks | 5 files |
+| Phase 04 P03 | 22min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -129,6 +130,10 @@ Recent decisions affecting current work:
 - [Phase ?]: 04-02: _run_inputplumber_patch is the single call site for both install_daemon's best-effort sixth step and fix_touchpad's whole body -- install and repair paths can never diverge
 - [Phase ?]: 04-02: fix_touchpad reports a patch failure as ok:false/error (not a warning like install_daemon) since a repair action's outcome is exactly what the user asked about
 - [Phase ?]: 04-02: get_state.touchpad_blocked is computed unconditionally, independent of installed, so the Fix touchpad banner renders in both panel views
+- [Phase ?]: 04-03: package-release.sh stages into a repo-root .release-stage/FrickPad/ directory (removed/recreated each run, cleaned via an EXIT trap) rather than a system tmp dir
+- [Phase ?]: 04-03: frickpad.zip.sha256 is generated from the repo root with the archive's repo-relative path, so shasum -c verifies correctly when run from the repo root
+- [Phase ?]: 04-03: deploy-plugin.sh's build-payload.sh call added before RSYNC_ARGS construction; plugin/defaults added as a sixth RSYNC_ARGS entry, never a second rsync invocation
+- [Phase ?]: 04-03: release.yml adds actions/setup-python@v5 (not in the plan's required-pin list) to pin the pytest interpreter version, alongside the six required pinned actions
 
 ### Pending Todos
 
@@ -167,6 +172,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T21:29:21.536Z
-Stopped at: Completed 04-02-PLAN.md
+Last session: 2026-07-30T21:38:12.021Z
+Stopped at: Completed 04-03-PLAN.md
 Resume file: None
