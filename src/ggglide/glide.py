@@ -537,14 +537,51 @@ def find_touchpad(cfg: AppConfig) -> evdev.DeviceInfo | None:
     return None
 
 
-def read_loop(fd: int, tracker: TouchTracker, glider: Glider,
-              mouse: VirtualMouse, holder: ConfigHolder) -> None:
-    """Blocking-read the touchpad until the device disappears (OSError/EOF)."""
+def _rebuild_tracker(tracker: TouchTracker,
+                      snapshot: tuple[AppConfig, Preset]) -> TouchTracker:
+    """Return the tracker read_loop should use for its next iteration.
+
+    Side-effect free and testable without a real evdev stream. Never swaps
+    in a replacement while tracker.is_touching -- a reload landing mid-
+    gesture must not disturb the sample buffer a flick in progress needs to
+    complete on (RESEARCH.md Pitfall 4; D-10 applied to the detection side
+    of the same gesture). When idle, a replacement is built only if the
+    snapshot's flick_threshold, tap_max_duration or tap_max_distance
+    actually differ from the running tracker's, so an unchanged config
+    causes no churn; all three values come from the same snapshot so the
+    tracker can never be a mixture of two configs.
+    """
+    if tracker.is_touching:
+        return tracker
+    cfg, preset = snapshot
+    if (tracker.flick_threshold == preset.flick_threshold
+            and tracker.tap_max_duration == cfg.tap_max_duration
+            and tracker.tap_max_distance == cfg.tap_max_distance):
+        return tracker
+    return TouchTracker(preset.flick_threshold,
+                        tap_max_duration=cfg.tap_max_duration,
+                        tap_max_distance=cfg.tap_max_distance)
+
+
+def read_loop(fd: int, glider: Glider, mouse: VirtualMouse, holder: ConfigHolder) -> None:
+    """Blocking-read the touchpad until the device disappears (OSError/EOF).
+
+    Owns the TouchTracker for the life of the device connection so a
+    reloaded threshold can reach it without a device reconnect: built fresh
+    from holder.snapshot() on entry, then re-evaluated once per outer read
+    iteration via _rebuild_tracker, which is gated on tracker.is_touching
+    so a gesture already in flight is never disturbed.
+    """
     suppress_tap = False  # a touch that killed a glide is a stop, not a click
+    cfg, preset = holder.snapshot()
+    tracker = TouchTracker(preset.flick_threshold,
+                           tap_max_duration=cfg.tap_max_duration,
+                           tap_max_distance=cfg.tap_max_distance)
     while True:
         buf = os.read(fd, evdev.EVENT_SIZE * 64)
         if not buf:
             return
+        tracker = _rebuild_tracker(tracker, holder.snapshot())
         for ev in evdev.parse_events(buf):
             result = tracker.feed(ev)
             if result is CANCEL:
@@ -595,12 +632,7 @@ def run_daemon(holder: ConfigHolder) -> int:
                                 "we still read, but events may not flow")
                 if watcher is not None:
                     watcher.set_fd(fd)
-                cfg = holder.get()
-                preset = cfg.preset(cfg.active_preset)
-                tracker = TouchTracker(preset.flick_threshold,
-                                       tap_max_duration=cfg.tap_max_duration,
-                                       tap_max_distance=cfg.tap_max_distance)
-                read_loop(fd, tracker, glider, mouse, holder)
+                read_loop(fd, glider, mouse, holder)
             except OSError as e:
                 log.warning("device lost (%s); rescanning in 1s", e)
             finally:

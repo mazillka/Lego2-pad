@@ -40,6 +40,17 @@ class TouchTracker:
         self._x: float | None = None
         self._y: float | None = None
 
+    @property
+    def is_touching(self) -> bool:
+        """True while a finger is down (between BTN_TOUCH down and up).
+
+        Read-only accessor over the existing private touch flag -- purely
+        additive, no state-machine behaviour change. This is the idle gate
+        glide.py's tracker-rebuild helper uses to make sure a config reload
+        never disturbs a gesture already in progress (RESEARCH.md Pitfall 4).
+        """
+        return self._touching
+
     def feed(self, ev: evdev.InputEvent):
         if ev.type == evdev.EV_KEY:
             return self._feed_key(ev)
