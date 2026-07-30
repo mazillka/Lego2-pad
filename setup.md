@@ -1,4 +1,6 @@
-# Legion Go 2 (SteamOS) — настройка и проверка ggglide
+# Legion Go 2 (SteamOS) — настройка и проверка FrickPad
+
+*Идея — порт [ggglide](https://github.com/IOrot/ggglide) (AutoHotkey, Windows); апстрим-проект сохраняет своё название, весь код здесь оригинальный.*
 
 ## 1. SSH на устройстве (разово)
 
@@ -15,9 +17,13 @@
 
     GLIDE_HOST=deck@<IP> ./deploy.sh
 
+> Если на устройстве уже установлена предыдущая версия проекта под старым
+> названием — сначала выполни одноразовый ручной перенос по
+> `device/MIGRATION-frickpad.md`, прежде чем запускать деплой.
+
 ## 3. Диагностика (первый запуск — обязательно)
 
-    ssh -t deck@<IP> 'cd ggglide && sudo PYTHONPATH=. python3 -m ggglide.diag'
+    ssh -t deck@<IP> 'cd frickpad && sudo PYTHONPATH=. python3 -m frickpad.diag'
 
 Смотрим:
 - есть ли строка `TOUCHPAD CANDIDATE` — и чьё это имя (физический тачпад
@@ -28,15 +34,15 @@
 
 Записать образец флика (10 секунд, сделать несколько быстрых свайпов):
 
-    ssh -t deck@<IP> 'cd ggglide && sudo PYTHONPATH=. python3 -m ggglide.diag \
+    ssh -t deck@<IP> 'cd frickpad && sudo PYTHONPATH=. python3 -m frickpad.diag \
         --record /dev/input/eventN --out swipe.bin --seconds 10'
-    scp deck@<IP>:ggglide/swipe.bin tests/fixtures/
+    scp deck@<IP>:frickpad/swipe.bin tests/fixtures/
 
 Файл пригодится как фикстура для тестов физики на маке.
 
 ## 4. Запуск демона
 
-    ssh -t deck@<IP> 'cd ggglide && sudo PYTHONPATH=. python3 -m ggglide.glide'
+    ssh -t deck@<IP> 'cd frickpad && sudo PYTHONPATH=. python3 -m frickpad.glide'
 
 Конфиг: скопировать `config.example.json` в `config.json`, править, запускать
 с `--config config.json`. Изменение конфига = перезапуск демона (Ctrl+C, снова).
@@ -45,7 +51,7 @@
 
 Пока демон запущен (виртуальная мышь существует):
 System Settings → Mouse & Touchpad → Mouse → выбрать устройство
-**ggglide virtual mouse** → Pointer acceleration profile → **Flat**.
+**frickpad virtual mouse** → Pointer acceleration profile → **Flat**.
 Без этого libinput применит свою кривую и физика будет неповторяемой.
 
 ## 6. Чек-лист ручной проверки
@@ -78,11 +84,11 @@ System Settings → Mouse & Touchpad → Mouse → выбрать устройс
   `/usr/share` (IP 0.78.0 грузит оба) — править нужно сам стоковый файл:
   `sudo python3 device/patch-inputplumber.py` (идемпотентен, бэкап кладёт
   рядом с собой). После обновления SteamOS перезапустить его же.
-- **Автозапуск демона**: `device/ggglide.service` →
-  `sudo cp device/ggglide.service /etc/systemd/system/ &&
-  sudo systemctl enable --now ggglide` (юнит в /etc переживает обновления).
+- **Автозапуск демона**: `device/frickpad.service` →
+  `sudo cp device/frickpad.service /etc/systemd/system/ &&
+  sudo systemctl enable --now frickpad` (юнит в /etc переживает обновления).
 - **Flat-профиль без GUI**: `kwriteconfig6 --file kcminputrc --group Libinput
-  --group 26471 --group 26471 --group "ggglide virtual mouse"
+  --group 26471 --group 26471 --group "frickpad virtual mouse"
   --key PointerAccelerationProfile 1`, затем
   `qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure` (26471 = 0x6767,
   vendor/product нашей виртуальной мыши).
@@ -130,7 +136,7 @@ rsync'ится `deploy.sh`. Одна команда:
 
 Делает: `pnpm install && pnpm run build` в `plugin/` (в т.ч. авто-штамп версии
 через `prebuild`), `rsync` курированного списка файлов (`dist/`, `main.py`,
-`plugin.json`, `package.json`, `version.txt`) в `~/homebrew/plugins/ggglide/`,
+`plugin.json`, `package.json`, `version.txt`) в `~/homebrew/plugins/frickpad/`,
 `sudo systemctl restart plugin_loader`, и в конце — проверку свежести
 (D-22): парсит лог `plugin_loader` на предмет `version=<строка>` и сравнивает
 с только что собранной. Три исхода:
@@ -144,11 +150,11 @@ rsync'ится `deploy.sh`. Одна команда:
   `plugin_loader` не дал строку `version=`; "не задеплоено" никогда не
   репортится как успех молча. Реальный источник лога плагин-лоадера на этой
   версии девайса не был подтверждён исследованием (RESEARCH.md Open Question
-  #1) — скрипт пробует по очереди `GGGLIDE_LOG_CMD` (если задан оператором),
+  #1) — скрипт пробует по очереди `FRICKPAD_LOG_CMD` (если задан оператором),
   затем 4 кандидатные команды. Как только на девайсе найдётся рабочая
   команда, зафиксировать её через:
 
-      GGGLIDE_LOG_CMD='ssh deck@192.168.50.76 "journalctl --user -u plugin_loader -n 50"' \
+      FRICKPAD_LOG_CMD='ssh deck@192.168.50.76 "journalctl --user -u plugin_loader -n 50"' \
         ./deploy-plugin.sh
 
 `--dry-run` собирает и печатает все удалённые команды без обращения к
@@ -159,7 +165,7 @@ rsync'ится `deploy.sh`. Одна команда:
 свежеустановленного Decky Loader). Скрипт печатает разовое лечение прямо в
 сообщении об ошибке:
 
-    ssh deck@192.168.50.76 'sudo chown -R deck:deck ~/homebrew/plugins/ggglide'
+    ssh deck@192.168.50.76 'sudo chown -R deck:deck ~/homebrew/plugins/frickpad'
 
 После этого повторный запуск `deploy-plugin.sh` проходит нормально.
 

@@ -2,9 +2,9 @@
 
 ## Project
 
-**ggglide — инерция тачпада для Legion Go 2**
+**FrickPad — инерция тачпада для Legion Go 2**
 
-ggglide даёт тачпаду Lenovo Legion Go 2 на SteamOS инерцию курсора «как на макбуке»: флик пальцем — курсор продолжает лететь с плавным затуханием; касание — мгновенно останавливается. Состоит из системного демона (чистый Python, evdev/uinput) и — в текущей вехе — Decky Loader-плагина для управления из игрового оверлея. Порт идеи IOrot/ggglide (Windows AutoHotkey) для одного пользователя-владельца устройства.
+FrickPad даёт тачпаду Lenovo Legion Go 2 на SteamOS инерцию курсора «как на макбуке»: флик пальцем — курсор продолжает лететь с плавным затуханием; касание — мгновенно останавливается. Состоит из системного демона (чистый Python, evdev/uinput) и — в текущей вехе — Decky Loader-плагина для управления из игрового оверлея. Порт идеи IOrot/ggglide (Windows AutoHotkey) для одного пользователя-владельца устройства.
 
 **Core Value:** Флик по тачпаду ощущается предсказуемо и повторяемо — физика инерции работает в десктопе и Game Mode и настраивается с самого девайса без SSH.
 
@@ -69,7 +69,7 @@ ggglide даёт тачпаду Lenovo Legion Go 2 на SteamOS инерцию �
 |-------------|-------------|--------------------------|
 | `@decky/api` + `@decky/ui` (`api_version: 1`) | `decky-frontend-lib` (legacy `ServerAPI`, `api_version` absent/0) | Only if maintaining a pre-existing plugin that hasn't migrated yet. Decky Loader does keep the legacy `LEGACY_EVAL_IIFE` load path working for backwards compat ("Migration is totally optional... backwards compatibility is intended to be kept for as long as we can" — official guide), but there is no reason to start a **new** plugin in 2026 on the old API: less ergonomic (`callPluginMethod` returns a wrapped `{success, result}` instead of throwing/returning directly), and the npm package `decky-frontend-lib` has had no release since 2024-03-09 (~2 years stale) despite the GitHub repo not being formally archived. |
 | `@decky/rollup` preset | Hand-written `rollup.config.js` with `@rollup/plugin-typescript` + `@rollup/plugin-commonjs` + `@rollup/plugin-node-resolve` | Only if you need Rollup options the preset doesn't expose — even then, prefer passing overrides into `deckyPlugin({...})` (it accepts extra Rollup options) rather than replacing it outright. |
-| `"root"` in `plugin.json` `flags` (backend runs setuid/setgid as the effective/root user) | Non-root plugin process that shells out to `sudo systemctl ...` | Non-root would need an interactive sudo password or a NOPASSWD sudoers rule for `systemctl`/`kill -s HUP` on `ggglide.service` — exactly the friction this milestone is trying to avoid ("настраивается с самого девайса без SSH"). Decky's `root` flag is the sanctioned mechanism for exactly this case (verified: `sandboxed_plugin.py` calls `setuid(EFFECTIVE_USER if "root" in self.flags else HOST_USER)` before running the plugin's Python process). |
+| `"root"` in `plugin.json` `flags` (backend runs setuid/setgid as the effective/root user) | Non-root plugin process that shells out to `sudo systemctl ...` | Non-root would need an interactive sudo password or a NOPASSWD sudoers rule for `systemctl`/`kill -s HUP` on `frickpad.service` — exactly the friction this milestone is trying to avoid ("настраивается с самого девайса без SSH"). Decky's `root` flag is the sanctioned mechanism for exactly this case (verified: `sandboxed_plugin.py` calls `setuid(EFFECTIVE_USER if "root" in self.flags else HOST_USER)` before running the plugin's Python process). |
 
 ## What NOT to Use
 
@@ -95,7 +95,7 @@ ggglide даёт тачпаду Lenovo Legion Go 2 на SteamOS инерцию �
 | `@decky/api@^1.1.3` + `@decky/ui@^4.11.0` (`api_version: 1`, `package.json.type: "module"`) | Decky Loader `>= 3.0` | Official migration guide: "The new API is only supported in decky 3.0 and later." Device runs **v3.2.8-pre1** (released 2026-07-25) — comfortably satisfies this; that release is a re-roll of v3.2.2 to purge remnants of an upstream Axios supply-chain incident, not a breaking API change, so behavior matches v3.2.7/v3.2.6 for plugin-dev purposes. |
 | `plugin.json` `"api_version"` field | `package.json` `"type": "module"` field | These two must be set **together**. `plugin.json` without `api_version` (or `api_version: 0`) defaults to the legacy `LEGACY_EVAL_IIFE` load type regardless of what's in `package.json`; setting only one and not the other produces a plugin that silently runs on the wrong API surface. |
 | `@rollup/rollup-linux-x64-musl@^4.53.3` (present in template's `devDependencies`) | Building on macOS | This is a Rollup platform-native binary package (like `esbuild`'s per-platform packages) — it declares its own `os`/`cpu` fields and pnpm auto-skips installing it on a non-matching platform (macOS). Rollup's own `optionalDependencies` will instead pull the matching `@rollup/rollup-darwin-arm64`/`-x64` binary. No action needed; this project's build happens on the Mac per the existing daemon deploy pattern, and this does not block that. |
-| `"root"` flag in `plugin.json.flags` | Backend `systemctl`/`kill -s HUP` calls against `ggglide.service` | Required — without it the plugin backend process runs as the unprivileged `deck` user (`HOST_USER`), which cannot manage a root-owned systemd unit without a password prompt Decky has no way to surface. |
+| `"root"` flag in `plugin.json.flags` | Backend `systemctl`/`kill -s HUP` calls against `frickpad.service` | Required — without it the plugin backend process runs as the unprivileged `deck` user (`HOST_USER`), which cannot manage a root-owned systemd unit without a password prompt Decky has no way to surface. |
 
 ## Sources
 

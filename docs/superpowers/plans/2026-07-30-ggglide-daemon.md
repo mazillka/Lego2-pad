@@ -1,3 +1,5 @@
+*This project was renamed to FrickPad on 2026-07-30; occurrences of the former name below refer to this project under that name, except the IOrot link, which points at the unrelated upstream.*
+
 # ggglide Daemon (MVP) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

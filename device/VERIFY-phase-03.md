@@ -30,7 +30,7 @@ inet` per `setup.md` §1 if unsure).
 **Follow the daemon's log throughout** (run in a second terminal for the whole
 session):
 
-    ssh -t deck@192.168.50.76 'journalctl -u ggglide -f'
+    ssh -t deck@192.168.50.76 'journalctl -u frickpad -f'
 
 A reload line in this log is the primary instrument for most checks below — it is the
 only place "one settle produced one write" (rather than a storm, or two racing writes)
@@ -45,11 +45,11 @@ if any deploy step misbehaves:
 
 Open the QAM panel and read the `Inertia` toggle and the status row. Compare against:
 
-    ssh deck@192.168.50.76 'systemctl is-active ggglide; systemctl is-enabled ggglide'
+    ssh deck@192.168.50.76 'systemctl is-active frickpad; systemctl is-enabled frickpad'
 
 Then stop the service by hand, outside the QAM:
 
-    ssh deck@192.168.50.76 'sudo systemctl stop ggglide'
+    ssh deck@192.168.50.76 'sudo systemctl stop frickpad'
 
 Close and reopen the QAM panel (or use its refresh path) without touching the toggle.
 
@@ -79,7 +79,7 @@ couple of seconds.
 
 **Expected:** a toggle-to-the-same-state is harmless — no error toast, no crash, no
 change in the daemon log. After the rapid-tap burst settles, `systemctl is-active
-ggglide` and the panel's own status row agree on the same final state (whichever the
+frickpad` and the panel's own status row agree on the same final state (whichever the
 last tap requested) — the two rapid toggles do not leave the daemon and the panel
 disagreeing, and the panel does not show a stale intermediate result from an
 out-of-order response.
@@ -123,7 +123,7 @@ keyboard entry as well as the D-pad), Curve (0.0–1.0), and — with `Show adva
 open — Stop speed (1–200) and Max speed (500–20000). After each boundary drag, read
 back the saved value:
 
-    ssh deck@192.168.50.76 'cat /home/deck/ggglide/config.json'
+    ssh deck@192.168.50.76 'cat /home/deck/frickpad/config.json'
 
 **Expected:** both endpoints of every field's range are reachable and accepted by the
 daemon (no `SIGHUP reload rejected` line in the journal), and the number stored in
@@ -263,7 +263,7 @@ From the `Desktop` and `Game Mode` dropdowns, assign two different custom preset
 whose `friction` or `flick_threshold` values are visibly different from each other,
 then set one of them (say, `Game Mode`) to `None`. Read the on-disk document:
 
-    ssh deck@192.168.50.76 'cat /home/deck/ggglide/config.json'
+    ssh deck@192.168.50.76 'cat /home/deck/frickpad/config.json'
 
 Then close the QAM entirely and physically drop the device into Game Mode, then back
 to the desktop, with the overlay closed throughout.
@@ -316,7 +316,7 @@ device to corrupt something the backend's `validate_structural`/default-preset
 guard rejects (e.g. via SSH, temporarily set `active_preset` to a slot id that
 doesn't exist, or attempt — from the panel if reachable, or a raw `save_config` call
 — to write into the immutable `default` preset's fields). Alternatively, temporarily
-rename/disable the daemon's unit (`sudo systemctl disable --now ggglide` and attempt
+rename/disable the daemon's unit (`sudo systemctl disable --now frickpad` and attempt
 a save while it's down, if a save-while-stopped path is reachable) to force a
 transport/backend-level failure.
 

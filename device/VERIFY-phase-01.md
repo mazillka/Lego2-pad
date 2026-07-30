@@ -16,12 +16,12 @@ per `setup.md` §1 if unsure).
 **Follow the daemon's log throughout** (run in a second terminal for the
 whole session):
 
-    ssh -t deck@192.168.50.76 'journalctl -u ggglide -f'
+    ssh -t deck@192.168.50.76 'journalctl -u frickpad -f'
 
 Restart the service once after deploying so it picks up this phase's code
 before starting check 1:
 
-    ssh deck@192.168.50.76 'sudo systemctl restart ggglide'
+    ssh deck@192.168.50.76 'sudo systemctl restart frickpad'
 
 ---
 
@@ -29,9 +29,9 @@ before starting check 1:
 
 Read the daemon's main PID, deliver `SIGHUP`, read it again:
 
-    ssh deck@192.168.50.76 'systemctl show -p MainPID ggglide'
-    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP ggglide'
-    ssh deck@192.168.50.76 'systemctl show -p MainPID ggglide'
+    ssh deck@192.168.50.76 'systemctl show -p MainPID frickpad'
+    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP frickpad'
+    ssh deck@192.168.50.76 'systemctl show -p MainPID frickpad'
 
 **Expected:** the two `MainPID=<n>` lines report the exact same PID.
 
@@ -45,11 +45,11 @@ journal will show a service-start line timestamped right after the `HUP`.
 
 ## Check 2 — A new value applies to the next flick with no restart
 
-Edit `friction` in `custom1` in `/home/deck/ggglide/config.json` to a value
+Edit `friction` in `custom1` in `/home/deck/frickpad/config.json` to a value
 clearly different from its current one (e.g. double it), deliver the signal,
 and flick the touchpad:
 
-    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP ggglide'
+    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP frickpad'
 
 **Expected:** the journal shows a `config reloaded via SIGHUP` line, and the
 next flick's glide length visibly changes to match the new friction (higher
@@ -66,7 +66,7 @@ reload always keeps the previous values in effect; it never partially applies.
 Flick hard enough to produce a long glide, and while the cursor is still
 visibly moving, deliver the signal from the second terminal:
 
-    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP ggglide'
+    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP frickpad'
 
 **Expected:** the cursor continues exactly as it was moving and coasts
 smoothly to a stop — no snap, no stutter, no jump.
@@ -83,7 +83,7 @@ Set `curve` to `1.0` in the active preset, reload, flick with a consistent
 amount of force, and note roughly where the cursor lands. Then set `curve` to
 `0.0`, reload again, and flick with comparable force:
 
-    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP ggglide'
+    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP frickpad'
 
 **Expected:** the landing point is roughly the same at both settings, but the
 motion feels different — `curve=1.0` loses speed quickly then trails off
@@ -98,14 +98,14 @@ settings (not a feel judgment).
 
 ## Check 5 — Mode switching applies the assigned preset by itself
 
-Confirm `grab_in_gamescope` is `false` in `/home/deck/ggglide/config.json`
+Confirm `grab_in_gamescope` is `false` in `/home/deck/frickpad/config.json`
 (the documented default for this device — auto-switching must work without
 touching this setting). Set `mode_presets.desktop` and `mode_presets.gamescope`
 to two different preset ids whose `flick_threshold` or `friction` values are
 visibly different, reload, then switch into Game Mode and back to the
 desktop.
 
-    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP ggglide'
+    ssh deck@192.168.50.76 'sudo systemctl kill -s HUP frickpad'
 
 **Expected:** within a few seconds of each transition (the `ModeWatcher`
 polls every 2.0s, so a delay of up to ~2s is expected, not a failure), the
@@ -121,10 +121,10 @@ assignment is the documented opt-out, not a bug.
 ## Check 6 — The migration preserved the tuning
 
 On the very first start after this phase's code lands (a fresh
-`/home/deck/ggglide/config.json` still in the old flat shape), check:
+`/home/deck/frickpad/config.json` still in the old flat shape), check:
 
-    ssh deck@192.168.50.76 'cat /home/deck/ggglide/config.json'
-    ssh deck@192.168.50.76 'ls -la /home/deck/ggglide/config.json.v1.bak'
+    ssh deck@192.168.50.76 'cat /home/deck/frickpad/config.json'
+    ssh deck@192.168.50.76 'ls -la /home/deck/frickpad/config.json.v1.bak'
 
 **Expected:** `config.json` reports `"version": 2`, `custom1` carries the
 device's prior tuning (the values previously in

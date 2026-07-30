@@ -26,7 +26,7 @@ inet` per `setup.md` §1 if unsure).
 **Follow the daemon's log throughout** (run in a second terminal for the whole
 session):
 
-    ssh -t deck@192.168.50.76 'journalctl -u ggglide -f'
+    ssh -t deck@192.168.50.76 'journalctl -u frickpad -f'
 
 A third terminal following `plugin_loader`'s log is useful for checks 1 and 8:
 
@@ -40,8 +40,8 @@ Run the deploy command above.
 
 **Expected:** a sudo prompt appears for the `plugin_loader` restart (via `ssh -t ...
 sudo systemctl restart plugin_loader`), the script prints `Deployed to
-deck@192.168.50.76:~/homebrew/plugins/ggglide/`, a `Built version:` line, a `Deployed
-version:` line, and finally `DEPLOYED == BUILT (<version>)` with exit code 0. `ggglide`
+deck@192.168.50.76:~/homebrew/plugins/frickpad/`, a `Built version:` line, a `Deployed
+version:` line, and finally `DEPLOYED == BUILT (<version>)` with exit code 0. `frickpad`
 appears in the QAM's plugin list.
 
 Then change any file under `plugin/src/` (a one-character comment edit is enough),
@@ -49,10 +49,10 @@ re-run the deploy command, and expect the reported `Built version:`/`Deployed
 version:` pair to report a *different* string than the previous run.
 
 **What a failure means:** `Deployed version: NOT FOUND` means none of the four
-candidate log commands (or the `GGGLIDE_LOG_CMD` override, if set) found a `version=`
+candidate log commands (or the `FRICKPAD_LOG_CMD` override, if set) found a `version=`
 token — the real `plugin_loader` log sink is still unconfirmed (RESEARCH.md Open
 Question #1); note which candidate (if any) worked once you find it, so
-`GGGLIDE_LOG_CMD` can be set going forward. A `STALE: BUILT=... DEPLOYED=...` verdict,
+`FRICKPAD_LOG_CMD` can be set going forward. A `STALE: BUILT=... DEPLOYED=...` verdict,
 or a second deploy reporting the *same* version after a real `src/` edit, means
 `plugin_loader` served a cached bundle or never actually reloaded — check the restart
 command actually ran (it needs the sudo password) rather than silently failing.
@@ -62,7 +62,7 @@ command actually ran (it needs the sudo password) rather than silently failing.
 Open the QAM panel and read the PID it shows (via `get_state`'s `service.pid` field,
 surfaced by the smoke panel). Compare against:
 
-    ssh deck@192.168.50.76 'systemctl show -p MainPID ggglide'
+    ssh deck@192.168.50.76 'systemctl show -p MainPID frickpad'
 
 **Expected:** the two numbers match exactly.
 
@@ -74,7 +74,7 @@ subprocess.
 
 ## Check 3 — `get_state` is not optimistic
 
-    ssh deck@192.168.50.76 'sudo systemctl stop ggglide'
+    ssh deck@192.168.50.76 'sudo systemctl stop frickpad'
 
 Then re-read state from the panel (close and reopen it, or use its refresh action) —
 do not restart the service first.
@@ -85,7 +85,7 @@ cached "still active" value shown in between.
 **What a failure means:** a panel still showing "active" after the real stop means
 `get_state` is caching a previous result somewhere, violating BCK-02's "read fresh
 every call" contract — check `Plugin.get_state` isn't storing `service` on `self`
-anywhere. Restart the service afterward (`sudo systemctl start ggglide`) before
+anywhere. Restart the service afterward (`sudo systemctl start frickpad`) before
 continuing to the next check.
 
 ## Check 4 — Toggling off kills inertia and toggling on restores it
@@ -108,7 +108,7 @@ silently — check the panel's own error surface and the plugin_loader log.
 With the service left **off** from Check 4, reboot the device (from the Steam power
 menu, or `ssh deck@192.168.50.76 'sudo reboot'`). After it comes back up:
 
-    ssh deck@192.168.50.76 'systemctl is-enabled ggglide; systemctl is-active ggglide'
+    ssh deck@192.168.50.76 'systemctl is-enabled frickpad; systemctl is-active frickpad'
 
 **Expected:** both report the off state (`disabled` / `inactive`) — the daemon did not
 come back on its own. Then toggle it back **on** from the QAM panel and reboot again;
@@ -141,9 +141,9 @@ line naming the bad field.
 
 Read `MainPID` before and after the save from Check 6:
 
-    ssh deck@192.168.50.76 'systemctl show -p MainPID ggglide'
+    ssh deck@192.168.50.76 'systemctl show -p MainPID frickpad'
     # ... perform the save from the QAM panel ...
-    ssh deck@192.168.50.76 'systemctl show -p MainPID ggglide'
+    ssh deck@192.168.50.76 'systemctl show -p MainPID frickpad'
 
 **Expected:** the two `MainPID=<n>` lines report the exact same PID — identical PID is
 the pass condition, exactly as in Phase 1's check 1.
@@ -168,7 +168,7 @@ throughout and afterward. `get_state` read afterward reports a coherent, non-cor
 `service`/`config` (no stuck "loading" spinner, no thrown error toast from a raised
 exception).
 
-**What a failure means:** a freeze affecting *other* plugins, not just ggglide, points
+**What a failure means:** a freeze affecting *other* plugins, not just frickpad, points
 at the shared decky-loader event loop being blocked — this is the actual mechanism
 BCK-05 exists to prevent (T-02-04-02), and `tests/test_plugin_backend.py`'s
 twenty-interleaved-calls and never-returning-runner tests are what proved this on the
@@ -187,7 +187,7 @@ preset).
 **Expected:** a visible toast appears carrying the refusal text (something like "the
 'default' preset cannot be modified") rather than the save appearing to succeed
 silently. `config.json` on the device is unchanged (re-check with `ssh
-deck@192.168.50.76 'cat /home/deck/ggglide/config.json'` if in doubt).
+deck@192.168.50.76 'cat /home/deck/frickpad/config.json'` if in doubt).
 
 **What a failure means:** the save appearing to succeed (or failing with no visible
 toast) means either `default_preset_violation` isn't being triggered from the panel's
