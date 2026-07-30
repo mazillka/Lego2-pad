@@ -115,6 +115,38 @@ class DeviceInfo:
         )
 
 
+# Name-based preference ranking for touchpad candidate selection (D-53).
+# Lower is better. This is a small, deliberately conservative name
+# heuristic (04-RESEARCH.md Assumption A1) -- not ioctl-based classification
+# -- and it never excludes a candidate: is_touchpad above stays the sole
+# hard gate on membership, this only orders survivors.
+TOUCHPAD_PREFERENCE_BEST = 0
+TOUCHPAD_PREFERENCE_NEUTRAL = 1
+TOUCHPAD_PREFERENCE_WORST = 2
+
+# Kept deliberately short and conservative: D-53 scopes this as a small,
+# low-risk change, and a broad token list risks demoting a legitimately
+# named touchpad on hardware nobody has tested.
+_DEPRIORITIZED_NAME_TOKENS = ("touchscreen", "digitizer", "stylus")
+
+
+def touchpad_preference(name: str) -> int:
+    """Rank a device name for touchpad-candidate ordering; lower is better.
+
+    Matching is a case-insensitive substring test only, never equality --
+    the Legion Go 2's real touchpad name has irregular spacing ("  Legion
+    Controller  Touchpad", see setup.md section 9). The winning token
+    ("touchpad") is checked first, so a hypothetical name containing both
+    it and a deprioritized token still ranks as a touchpad.
+    """
+    lowered = name.lower()
+    if "touchpad" in lowered:
+        return TOUCHPAD_PREFERENCE_BEST
+    if any(token in lowered for token in _DEPRIORITIZED_NAME_TOKENS):
+        return TOUCHPAD_PREFERENCE_WORST
+    return TOUCHPAD_PREFERENCE_NEUTRAL
+
+
 def probe_device(fd: int, path: str) -> DeviceInfo:
     name_buf = bytearray(256)
     fcntl.ioctl(fd, eviocgname(len(name_buf)), name_buf)

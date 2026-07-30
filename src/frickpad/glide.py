@@ -678,13 +678,30 @@ class ModeWatcher(threading.Thread):
 
 
 def find_touchpad(cfg: AppConfig) -> evdev.DeviceInfo | None:
+    """Select the best-ranked touchpad candidate (D-53).
+
+    is_touchpad and cfg.device_filter both run first and are unchanged:
+    device_filter is a manual override that narrows the candidate set
+    before ranking, so a filtered candidate always wins even when an
+    unfiltered one would rank better. Among survivors, only a strictly
+    better rank replaces the current best, so equal-ranked candidates
+    keep the first-in-scan-order winner rather than being re-sorted by
+    path string (scan_devices sorts lexicographically -- event10 precedes
+    event2 -- and a path-based tie-break would silently change today's
+    choice on an unchanged device).
+    """
+    best: evdev.DeviceInfo | None = None
+    best_rank: int | None = None
     for info in evdev.scan_devices():
         if not info.is_touchpad:
             continue
         if cfg.device_filter and cfg.device_filter not in info.name:
             continue
-        return info
-    return None
+        rank = evdev.touchpad_preference(info.name)
+        if best is None or rank < best_rank:
+            best = info
+            best_rank = rank
+    return best
 
 
 def _rebuild_tracker(tracker: TouchTracker,
