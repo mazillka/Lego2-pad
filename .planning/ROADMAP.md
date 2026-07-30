@@ -96,12 +96,25 @@ Plans:
   4. User assigns which preset desktop and Game Mode each use, and switching modes then picks up the assigned preset.
   5. Advanced settings (stop_speed, max_speed, tap-click) stay collapsed until asked for and apply the same way; anything the backend refuses appears as a toast instead of failing silently.
 
-**Plans**: TBD
+**Plans**: 4 plans
 **UI hint**: yes
 
 Plans:
+**Wave 1**
 
-- [ ] TBD (set by /gsd-plan-phase 3)
+- [ ] 03-01-PLAN.md — Tracer: status row, Inertia toggle, and one physics slider live end-to-end through the shared per-document debounce
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 03-02-PLAN.md — All four physics sliders, preset selector, copy-to-slot, immutable-preset disabling
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 03-03-PLAN.md — Mode assignment dropdowns and the collapsed Advanced section
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 03-04-PLAN.md — On-device checklist, String Inventory conformance sweep, coverage declaration
 
 ## Progress
 
@@ -112,7 +125,7 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Daemon config foundation | 4/4 | In Progress|  |
 | 2. Plugin backend and deploy loop | 4/4 | In Progress|  |
-| 3. QAM control panel | 0/TBD | Not started | - |
+| 3. QAM control panel | 0/4 | Not started | - |
 
 ## Requirement Coverage
 
