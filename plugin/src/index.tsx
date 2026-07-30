@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { callable, toaster, definePlugin } from "@decky/api";
-import { PanelSection, PanelSectionRow, ButtonItem, staticClasses } from "@decky/ui";
+import { PanelSection, PanelSectionRow, ButtonItem, ToggleField, staticClasses } from "@decky/ui";
 import { FaWind } from "react-icons/fa";
 
 import { VERSION } from "./version";
@@ -15,10 +15,15 @@ type State = {
   error?: string;
 };
 
-// The string below must match plugin/main.py's `async def get_state`
-// method name character-for-character -- decky-loader dispatches by
-// name, and a mismatch surfaces only as a runtime error on the device.
+// Shared shape for the two mutating verbs -- both resolve rather than
+// throw (D-13), so the frontend always branches on `.ok`.
+type Result = { ok: boolean; error?: string };
+
+// The strings below must match plugin/main.py's `async def` method names
+// character-for-character -- decky-loader dispatches by name, and a
+// mismatch surfaces only as a runtime error on the device.
 const getState = callable<[], State>("get_state");
+const toggleService = callable<[on: boolean], Result>("toggle_service");
 
 function Content() {
   const [state, setState] = useState<State | null>(null);
@@ -32,6 +37,17 @@ function Content() {
       return;
     }
     setState(result);
+  }
+
+  async function onToggleService(next: boolean) {
+    const result = await toggleService(next);
+    if (!result.ok) {
+      toaster.toast({ title: "ggglide", body: result.error ?? "toggle failed" });
+    }
+    // Never set the displayed value from the requested value -- always
+    // re-read real state, so a failed toggle visibly snaps back instead
+    // of lying (BCK-02).
+    await refresh();
   }
 
   return (
@@ -51,6 +67,13 @@ function Content() {
         <ButtonItem layout="below" onClick={refresh}>
           Refresh state
         </ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="ggglide service"
+          checked={state?.service?.active ?? false}
+          onChange={onToggleService}
+        />
       </PanelSectionRow>
     </PanelSection>
   );
