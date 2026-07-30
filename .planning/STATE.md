@@ -5,15 +5,15 @@ milestone_name: milestone
 current_phase: 04
 current_phase_name: distribution
 status: executing
-stopped_at: Completed 04-01-PLAN.md
-last_updated: "2026-07-30T21:13:32.398Z"
+stopped_at: Completed 04-04-PLAN.md
+last_updated: "2026-07-30T21:20:10.418Z"
 last_activity: 2026-07-30
 last_activity_desc: Phase 04 execution started
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 18
-  completed_plans: 14
+  completed_plans: 15
   percent: 75
 ---
 
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 ## Current Position
 
 Phase: 04 (distribution) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-07-30 — Phase 04 execution started
 
-Progress: [████████░░] 78%
+Progress: [████████░░] 83%
 
 ## Performance Metrics
 
@@ -74,6 +74,7 @@ Progress: [████████░░] 78%
 | Phase 03 P04 | 8min | 2 tasks | 2 files |
 | Phase 01 P05 | 18min | 3 tasks | 3 files |
 | Phase 04 P01 | 35min | 2 tasks | 7 files |
+| Phase 04 P04 | 15min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -120,6 +121,9 @@ Recent decisions affecting current work:
 - [Phase ?]: 04-01: _run_command_with_timeout's timeout uses a None-sentinel resolved at call time, not a plain keyword default -- preserves monkeypatch-ability of module-level SUBPROCESS_TIMEOUT
 - [Phase ?]: 04-01: get_state.installed is filesystem presence of daemon_dir(), never systemctl LoadState -- the only signal separating never-installed from installed-but-stopped
 - [Phase ?]: 04-01: uninstall_daemon treats stop/disable/daemon-reload failures as non-fatal (collected into warnings) so a stale-unit report never blocks the full wipe; deliberately never touches kcminputrc_path() or the InputPlumber config (D-51)
+- [Phase ?]: 04-04: touchpad_preference checks the winning token before any deprioritized token, so a hypothetical name containing both still ranks best
+- [Phase ?]: 04-04: find_touchpad replaces its best candidate only on a strictly better rank, preserving first-in-scan-order as the tie-break instead of re-sorting by path string
+- [Phase ?]: 04-04: migrated custom1 label reads _SLOT_LABELS["custom1"] directly rather than a second hardcoded literal, so the two values can never drift
 
 ### Pending Todos
 
@@ -158,6 +162,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-07-30T21:13:32.391Z
-Stopped at: Completed 04-01-PLAN.md
+Last session: 2026-07-30T21:20:10.411Z
+Stopped at: Completed 04-04-PLAN.md
 Resume file: None
