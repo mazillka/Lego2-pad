@@ -79,23 +79,34 @@ def main() -> int:
 
     if check:
         # Read-only: no write, no backup, no steamos-readonly, no systemctl.
+        #
+        # --check rc contract (WR-04, deliberate 3-value signal, tested):
+        #   0 -- confirmed patched (or hardware without a profile, above)
+        #   1 -- confirmed blocked
+        #   2 -- ambiguous: PATTERN matched zero touchpad-block entries, but
+        #        the loose secondary probe still sees a blocked:true/Touchpad
+        #        fragment -- the config format may have drifted out from
+        #        under PATTERN without the block itself having been lifted.
+        #        Device-side callers (plugin/main.py's _check_touchpad_blocked)
+        #        must treat rc 2 the same as rc 1 -- fail toward showing the
+        #        repair banner, not toward silently hiding it, since an
+        #        undetectable-but-possibly-still-blocked state is exactly the
+        #        case where staying silent means inertia stays silently dead.
         src = open(CONF).read()
         _out, n_block, n_target = compute_patch(src)
         if n_block == 0 and n_target == 0:
             if _looks_still_blocked_but_unrecognized(src):
-                # Same exit code / "patched" keyword as the confirmed case
-                # (device-side callers key off rc, not stdout text -- see
-                # plugin/main.py's _check_touchpad_blocked), but a distinct,
-                # greppable WARNING string so a device-side `journalctl`
-                # grep can tell "confirmed patched" apart from "regex
-                # didn't recognize this file's format" (WR-04).
+                # Distinct rc (2) AND a distinct, greppable WARNING string,
+                # so both the device-side caller (rc) and a `journalctl`
+                # grep (stdout) can tell "confirmed patched" apart from
+                # "regex didn't recognize this file's format" (WR-04).
                 print(
-                    "patched (WARNING: PATTERN matched zero touchpad-block "
+                    "ambiguous (WARNING: PATTERN matched zero touchpad-block "
                     "entries, but a blocked:true/Touchpad fragment is still "
-                    "present -- config format may have drifted; this is "
-                    "unverified, not a confirmed patch)"
+                    "present -- config format may have drifted; treating as "
+                    "possibly still blocked until verified)"
                 )
-                return 0
+                return 2
             print("patched")
             return 0
         print("blocked")

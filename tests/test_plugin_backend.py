@@ -966,6 +966,23 @@ def test_check_touchpad_blocked_rc_1_is_true(tmp_path, monkeypatch):
     assert argv[0].startswith("/")
 
 
+def test_check_touchpad_blocked_rc_2_is_true(tmp_path, monkeypatch):
+    """WR-04: rc 2 ("ambiguous" -- the drifted-but-still-blocked case
+    device/patch-inputplumber.py's --check mode now signals distinctly
+    from rc 0) must also flip touchpad_blocked to True. Silently mapping
+    this to False was the exact user-facing bug the finding flagged: the
+    panel would hide the Fix touchpad banner even though a blocking
+    fragment is still detected."""
+    payload = _make_fake_payload(tmp_path)
+    (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")
+    monkeypatch.setenv(plugin.PAYLOAD_DIR_ENV, str(payload))
+    fake = _RecordingRunner(results=[(2, "", "")])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    result = asyncio.run(plugin._check_touchpad_blocked("/some/plugin/dir"))
+    assert result is True
+
+
 def test_check_touchpad_blocked_rc_0_is_false(tmp_path, monkeypatch):
     payload = _make_fake_payload(tmp_path)
     (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")

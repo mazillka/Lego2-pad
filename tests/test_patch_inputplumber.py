@@ -159,15 +159,17 @@ def test_check_mode_on_drifted_format_still_blocked_prints_distinct_warning(
     conf, recording_run, capsys, monkeypatch
 ):
     """WR-04: PATTERN not recognizing a reformatted-but-still-blocking entry
-    must be logged distinctly from a genuinely-already-patched file, even
-    though the rc/return-value contract (0, "patched") stays unchanged for
-    existing callers."""
+    must be logged distinctly from a genuinely-already-patched file, AND
+    must surface as a distinct rc (2, "ambiguous") -- not the same rc (0)
+    as a confirmed patch -- so device-side callers
+    (plugin/main.py's _check_touchpad_blocked) can fail toward showing the
+    repair banner instead of silently treating this as "patched"."""
     conf(DRIFTED_FORMAT_STILL_BLOCKED_FIXTURE)
     monkeypatch.setattr(patch_inputplumber.sys, "argv", ["patch-inputplumber.py", "--check"])
     rc = patch_inputplumber.main()
     out = capsys.readouterr().out
-    assert rc == 0
-    assert "patched" in out
+    assert rc == 2
+    assert "ambiguous" in out
     assert "WARNING" in out
     assert "format may have drifted" in out
     assert recording_run.calls == []

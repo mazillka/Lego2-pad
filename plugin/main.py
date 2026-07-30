@@ -657,11 +657,18 @@ async def _check_touchpad_blocked(plugin_dir: str) -> bool:
     _run_inputplumber_patch uses and runs it in --check mode under
     SUBPROCESS_TIMEOUT (a single file read plus two regex passes -- it
     does not need PATCH_TIMEOUT's longer budget). Maps the script's rc 1
-    ("blocked") to True; everything else -- rc 0 ("patched"/"absent"), a
-    missing script, or a failed call -- maps to False, since an
-    undetectable state must not nag the user with a repair banner
-    (T-04-10). Never re-implements the patch regex: the exit code is the
-    whole contract (04-RESEARCH.md "Don't Hand-Roll")."""
+    ("blocked") AND rc 2 ("ambiguous" -- PATTERN found zero matches but the
+    loose secondary probe still sees a blocked:true/Touchpad fragment,
+    i.e. the config format may have drifted without the block itself
+    having been lifted, WR-04) to True; only rc 0 ("patched"/"absent"), a
+    missing script, or a failed call maps to False. This deliberately
+    fails toward showing the repair banner on the ambiguous case rather
+    than hiding it -- an undetectable-but-genuinely-unblocked state is
+    the one case T-04-10's "don't nag" rule protects against, but rc 2 is
+    never that case: it only fires when the loose probe still sees a
+    blocking fragment, so silence there would mean inertia stays
+    silently dead. Never re-implements the patch regex: the exit code is
+    the whole contract (04-RESEARCH.md "Don't Hand-Roll")."""
     script = os.path.join(payload_dir(plugin_dir), "patch-inputplumber.py")
     if not os.path.exists(script):
         return False
@@ -671,7 +678,7 @@ async def _check_touchpad_blocked(plugin_dir: str) -> bool:
         )
     except OSError:
         return False
-    return rc == 1
+    return rc in (1, 2)
 
 
 # --- Plugin class (decky-touching) ---------------------------------------
