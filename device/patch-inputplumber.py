@@ -33,13 +33,40 @@ PATTERN = re.compile(
 )
 
 
-def main() -> int:
-    src = open(CONF).read()
+def compute_patch(src: str) -> tuple[str, int, int]:
+    """Pure decision function: given the config file's text, return the
+    rewritten text plus the two substitution counts. Both the --check
+    dry-run path and the real write path call this so the regex rule
+    exists in exactly one place (D-46/T-04-08)."""
     out, n_block = PATTERN.subn("", src)
     # Also drop IP's virtual touchpad target: Steam receiving touches as a
     # separate device produces a parasitic second input stream in Game Mode
     # (cursor-icon flapping, tap haptics) alongside the raw evdev touchpad.
     out, n_target = re.subn(r"^  - touchpad\n", "", out, flags=re.M)
+    return out, n_block, n_target
+
+
+def main() -> int:
+    check = "--check" in sys.argv[1:]
+
+    if not os.path.exists(CONF):
+        # Hardware without a Legion InputPlumber profile has nothing to
+        # unblock -- a clean skip, not a failure, in either mode (D-46).
+        print("absent")
+        return 0
+
+    if check:
+        # Read-only: no write, no backup, no steamos-readonly, no systemctl.
+        src = open(CONF).read()
+        _out, n_block, n_target = compute_patch(src)
+        if n_block == 0 and n_target == 0:
+            print("patched")
+            return 0
+        print("blocked")
+        return 1
+
+    src = open(CONF).read()
+    out, n_block, n_target = compute_patch(src)
     if n_block == 0 and n_target == 0:
         print("already patched — nothing to change")
         return 0

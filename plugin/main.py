@@ -133,6 +133,19 @@ KWRITECONFIG6 = "/usr/bin/kwriteconfig6"
 KCMINPUTRC_PATH_ENV = "FRICKPAD_KCMINPUTRC_PATH"
 KCMINPUTRC_PATH = "/home/deck/.config/kcminputrc"
 
+# --- InputPlumber patch constants (Phase 4 Plan 2, D-46/D-47) -----------
+#
+# install_daemon's sixth step and fix_touchpad invoke the same vendored
+# patch script via these two constants, so the install path and the
+# repair path can never diverge (04-02-PLAN.md key_links).
+
+PYTHON3 = "/usr/bin/python3"
+
+# The write path disables/re-enables steamos-readonly and restarts
+# inputplumber -- all comfortably exceed SUBPROCESS_TIMEOUT's 5s, so this
+# mirrors INSTALL_TIMEOUT's longer, still-bounded budget.
+PATCH_TIMEOUT = 60.0
+
 # `enable --now` starts a real service (and stop/disable/daemon-reload are
 # no faster) -- SUBPROCESS_TIMEOUT's 5s is too tight for these, so
 # install/uninstall use their own longer budget (still bounded, never
@@ -574,6 +587,33 @@ async def _write_kde_flat_profile() -> str | None:
     return None
 
 
+async def _run_inputplumber_patch(plugin_dir: str) -> str | None:
+    """D-46's sixth (final) install step and D-47's Fix touchpad repair
+    verb share this one call site -- the same vendored
+    device/patch-inputplumber.py script, same argv shape, so the install
+    path and the repair path can never diverge (key_links). Resolves the
+    script under payload_dir(plugin_dir) -- never from RPC input
+    (T-04-07). Runs it in its default (write) mode via list-form argv
+    under PATCH_TIMEOUT. Returns None on rc 0 (patched, or already-patched,
+    or a clean "absent" skip on hardware without the Legion InputPlumber
+    profile -- the script itself exits 0 for all three). Returns a warning
+    string carrying stderr on any non-zero rc. Wrapped in try/except
+    OSError for the same reason the KDE step is: a missing interpreter
+    must not raise out of the caller."""
+    script = os.path.join(payload_dir(plugin_dir), "patch-inputplumber.py")
+    if not os.path.exists(script):
+        return f"InputPlumber patch skipped: {script} not found"
+    try:
+        rc, out, err = await _run_command_with_timeout(
+            PYTHON3, script, timeout=PATCH_TIMEOUT
+        )
+    except OSError as e:
+        return f"InputPlumber patch skipped: {e}"
+    if rc != 0:
+        return f"InputPlumber patch failed: {err.strip() or 'exited non-zero'}"
+    return None
+
+
 # --- Plugin class (decky-touching) ---------------------------------------
 
 
@@ -680,15 +720,10 @@ class Plugin:
         daemon_dir(), seed a fresh config.json only if one doesn't already
         exist (a re-press must never destroy existing tuning), install the
         unit, daemon-reload + enable --now (both fatal on a non-zero rc),
-        then the best-effort KDE flat-profile step. Serialized against
-        toggle_service/save_config on the same self._lock. Never raises
-        across the RPC boundary (D-13).
-
-        The InputPlumber patch is the sixth and final step of D-46's
-        bootstrap and lands in plan 04-02 Task 1, which vendors the
-        script's --check mode; this ordered sequence is written to make
-        that remaining step visible here without reducing D-46's scope
-        within this plan."""
+        then the best-effort KDE flat-profile step and the best-effort
+        InputPlumber unblock patch (D-46's sixth and final step).
+        Serialized against toggle_service/save_config on the same
+        self._lock. Never raises across the RPC boundary (D-13)."""
         async with self._lock:
             try:
                 plugin_dir = os.path.dirname(os.path.abspath(__file__))
@@ -719,11 +754,16 @@ class Plugin:
                     }
 
                 warnings = []
-                # Remaining (sixth) step of D-46's bootstrap -- run the
-                # vendored InputPlumber patch. Lands in plan 04-02 Task 1.
                 kde_warning = await _write_kde_flat_profile()
                 if kde_warning:
                     warnings.append(kde_warning)
+
+                # Sixth (final) step of D-46's bootstrap -- same call site
+                # fix_touchpad uses (plan 04-02 Task 2), so the install
+                # path and the repair path can never diverge.
+                patch_warning = await _run_inputplumber_patch(plugin_dir)
+                if patch_warning:
+                    warnings.append(patch_warning)
 
                 return {"ok": True, "warnings": warnings}
             except Exception as e:

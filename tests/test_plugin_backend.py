@@ -757,6 +757,50 @@ def test_install_daemon_never_overwrites_existing_config(tmp_path, monkeypatch):
     assert (daemon_dir / "config.json").read_bytes() == sentinel
 
 
+def test_install_daemon_staged_patch_script_absent_still_ok_true_with_warning(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    # No patch-inputplumber.py written into the fake payload -- deliberately
+    # absent to exercise _run_inputplumber_patch's missing-script branch.
+    _set_install_env(monkeypatch, tmp_path, payload)
+    fake = _RecordingRunner()
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.install_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert result["warnings"]
+    daemon_dir = tmp_path / "daemon"
+    assert (daemon_dir / "frickpad" / "glide.py").exists()
+    assert (tmp_path / "frickpad.service").exists()
+
+
+def test_install_daemon_patch_script_nonzero_rc_still_ok_true_with_warning(tmp_path, monkeypatch):
+    payload = _make_fake_payload(tmp_path)
+    (payload / "patch-inputplumber.py").write_text("#!/usr/bin/env python3\n")
+    _set_install_env(monkeypatch, tmp_path, payload)
+    fake = _RecordingRunner(results=[
+        (0, "", ""),  # daemon-reload
+        (0, "", ""),  # enable --now
+        (0, "", ""),  # kwriteconfig6 (KDE flat-profile step)
+        (1, "", "patch failed"),  # the InputPlumber patch call
+    ])
+    monkeypatch.setattr(plugin, "_command_runner", fake)
+
+    async def run():
+        p = await _make_plugin()
+        return await p.install_daemon()
+
+    result = asyncio.run(run())
+    assert result["ok"] is True
+    assert result["warnings"]
+    daemon_dir = tmp_path / "daemon"
+    assert (daemon_dir / "frickpad" / "glide.py").exists()
+    assert (tmp_path / "frickpad.service").exists()
+
+
 def test_install_daemon_enable_failure_returns_ok_false_with_stderr_not_raises(tmp_path, monkeypatch):
     payload = _make_fake_payload(tmp_path)
     _set_install_env(monkeypatch, tmp_path, payload)
