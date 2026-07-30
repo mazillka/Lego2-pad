@@ -150,6 +150,55 @@ test("createDocDebouncer: two schedule() calls separated by more than the delay 
   assert.deepStrictEqual(flushed, [1, 2]);
 });
 
+// createDocDebouncer: pending()/cancel() (WR-05) -- pending() is the exact
+// primitive index.tsx's refresh() (WR-01) depends on for correctness
+// (refresh() only nulls pendingConfig.current when !debouncerRef.current
+// .pending()), so it needs its own direct assertion, not just the manual
+// reasoning a code review can offer. cancel() is production-called from
+// saveImmediate's flush-and-merge path, with the same lack of coverage.
+
+test("createDocDebouncer: pending() reflects the last scheduled document until flush, null before scheduling and after flush", () => {
+  const timers = makeFakeTimers();
+  const debouncer = createDocDebouncer<number>(300, () => {}, timers);
+
+  assert.strictEqual(debouncer.pending(), null);
+  debouncer.schedule(1);
+  assert.strictEqual(debouncer.pending(), 1);
+  debouncer.schedule(2);
+  assert.strictEqual(debouncer.pending(), 2);
+  timers.advance(300);
+  assert.strictEqual(debouncer.pending(), null);
+});
+
+test("createDocDebouncer: cancel() clears the pending document and timer; a later schedule() is unaffected", () => {
+  const timers = makeFakeTimers();
+  const flushed: number[] = [];
+  const debouncer = createDocDebouncer<number>(300, (doc) => flushed.push(doc), timers);
+
+  debouncer.schedule(1);
+  debouncer.cancel();
+  assert.strictEqual(debouncer.pending(), null);
+  timers.advance(1000);
+  assert.deepStrictEqual(flushed, []); // the cancelled schedule must never flush
+
+  debouncer.schedule(2);
+  timers.advance(300);
+  assert.deepStrictEqual(flushed, [2]);
+});
+
+test("createDocDebouncer: cancel() with nothing pending is a no-op -- pending() stays null, a later schedule() still flushes", () => {
+  const timers = makeFakeTimers();
+  const flushed: number[] = [];
+  const debouncer = createDocDebouncer<number>(300, (doc) => flushed.push(doc), timers);
+
+  debouncer.cancel();
+  assert.strictEqual(debouncer.pending(), null);
+
+  debouncer.schedule(1);
+  timers.advance(300);
+  assert.deepStrictEqual(flushed, [1]);
+});
+
 // --- quantizeToStep ---
 
 test("quantizeToStep: snaps to the nearest step and trims floating-point noise", () => {
