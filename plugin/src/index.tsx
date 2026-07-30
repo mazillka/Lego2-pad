@@ -87,6 +87,24 @@ function Content() {
     return pendingConfig.current ?? state?.config;
   }
 
+  // active_preset comes straight from get_state()'s raw json.load of
+  // config.json (no read-time validation -- validate_structural only
+  // runs on the save_config write path), so a hand-edited config.json
+  // with an unknown active_preset value must not be trusted via an
+  // unchecked cast (WR-02): validate membership the same way
+  // readPresetField/presetLabel already defend against read-time
+  // corruption, falling back to null (== physicsControlsDisabled) rather
+  // than silently enabling the sliders for a preset id that isn't real.
+  // Computed once per render, here (hoisted above the handlers below), so
+  // every mutation handler can reuse this single validated value instead
+  // of each recomputing its own unvalidated raw cast (WR-04).
+  const doc = currentDoc();
+  const rawActivePreset = doc?.active_preset;
+  const activePreset: PresetId | null =
+    typeof rawActivePreset === "string" && (PRESET_IDS as readonly string[]).includes(rawActivePreset)
+      ? (rawActivePreset as PresetId)
+      : null;
+
   useEffect(() => {
     refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -183,11 +201,11 @@ function Content() {
   // sliders share one function instead of four near-duplicates.
   function onPhysicsFieldChange(field: PhysicsField, value: number) {
     const doc = currentDoc();
-    const activePreset = doc?.active_preset ?? null;
+    // Reuses the validated module-scope activePreset (WR-04) rather than
+    // recomputing an unchecked cast of doc.active_preset here -- the
+    // slider is disabled in this state (D-33/D-42), but guard here too
+    // since onChange can theoretically still fire.
     if (!doc || activePreset === "default" || activePreset === null) {
-      // The immutable preset never accepts a physics write -- the
-      // slider is disabled in this state (D-33/D-42), but guard here
-      // too since onChange can theoretically still fire.
       return;
     }
     const quantized = quantizeToStep(value, STEPS[field]);
@@ -206,7 +224,8 @@ function Content() {
   // snap for a boolean.
   function onTapClickChange(value: boolean) {
     const doc = currentDoc();
-    const activePreset = doc?.active_preset ?? null;
+    // Reuses the validated module-scope activePreset (WR-04) instead of
+    // recomputing an unchecked cast of doc.active_preset here.
     if (!doc || activePreset === "default" || activePreset === null) {
       return;
     }
@@ -260,7 +279,11 @@ function Content() {
     if (!doc) {
       return;
     }
-    const from = (doc.active_preset as PresetId | undefined) ?? "default";
+    // Reuses the validated module-scope activePreset (WR-04) instead of
+    // an unchecked cast of doc.active_preset -- this handler has no
+    // disabled-prop first line of defense (unlike the sliders above), so
+    // it is the only guard against copying from a corrupted preset id.
+    const from = activePreset ?? "default";
     // The target slot's own stored label survives the copy (D-37) -- read
     // it before the save so the toast can name the slot the owner
     // actually chose, not whatever the daemon's re-read happens to settle
@@ -282,20 +305,6 @@ function Content() {
     await saveImmediate((doc) => withModePreset(doc, mode, choice));
   }
 
-  const doc = currentDoc();
-  // active_preset comes straight from get_state()'s raw json.load of
-  // config.json (no read-time validation -- validate_structural only
-  // runs on the save_config write path), so a hand-edited config.json
-  // with an unknown active_preset value must not be trusted via an
-  // unchecked cast (WR-02): validate membership the same way
-  // readPresetField/presetLabel already defend against read-time
-  // corruption, falling back to null (== physicsControlsDisabled) rather
-  // than silently enabling the sliders for a preset id that isn't real.
-  const rawActivePreset = doc?.active_preset;
-  const activePreset: PresetId | null =
-    typeof rawActivePreset === "string" && (PRESET_IDS as readonly string[]).includes(rawActivePreset)
-      ? (rawActivePreset as PresetId)
-      : null;
   const version = state?.version;
   // A safe stand-in ConfigDoc for the dropdown option builders when
   // nothing has loaded yet (state === null) -- presetOptions/
