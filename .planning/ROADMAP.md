@@ -165,10 +165,21 @@ Phases execute in numeric order: 1 → 2 → 3
 ### Phase 4: Distribution
 
 **Goal:** A stranger can install FrickPad without SSH or build tools — packaged plugin ZIP on GitHub Releases (Decky developer-mode "Install from ZIP/URL"), daemon self-install/uninstall from the root-flagged plugin backend, and end-user install docs (incl. device_filter guidance for non-Legion hardware)
-**Requirements**: TBD
+**Requirements**: none mapped — all 18 v1 requirement IDs closed in Phases 1-3; this phase is governed by `04-CONTEXT.md`'s locked decisions D-43..D-60
 **Depends on:** Phase 3
-**Plans:** 0 plans
+**Plans:** 5 plans
 
 Plans:
+**Wave 1**
 
-- [ ] TBD (run /gsd-plan-phase 4 to break down)
+- [ ] 04-01-PLAN.md — Tracer: one-press daemon install end-to-end (payload, `install_daemon`, `uninstall_daemon`, install-only panel view)
+- [ ] 04-04-PLAN.md — Daemon: touchpad selection heuristic and the migrated-preset label
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 04-02-PLAN.md — InputPlumber unblock: `--check` dry-run, install's final bootstrap step, one-tap Fix touchpad, cursor icon
+- [ ] 04-03-PLAN.md — Release packaging: sideload-shaped ZIP, clean semver, tag-push GitHub Actions pipeline
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 04-05-PLAN.md — INSTALL.md end-user guide and the on-device verification checklist
