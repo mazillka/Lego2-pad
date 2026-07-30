@@ -7,6 +7,7 @@ import { VERSION } from "./version";
 import {
   BOUNDS,
   STEPS,
+  PRESET_IDS,
   DEFAULT_PRESET,
   createDocDebouncer,
   createSequenceGuard,
@@ -268,7 +269,19 @@ function Content() {
   }
 
   const doc = currentDoc();
-  const activePreset: PresetId | null = (doc?.active_preset as PresetId | undefined) ?? null;
+  // active_preset comes straight from get_state()'s raw json.load of
+  // config.json (no read-time validation -- validate_structural only
+  // runs on the save_config write path), so a hand-edited config.json
+  // with an unknown active_preset value must not be trusted via an
+  // unchecked cast (WR-02): validate membership the same way
+  // readPresetField/presetLabel already defend against read-time
+  // corruption, falling back to null (== physicsControlsDisabled) rather
+  // than silently enabling the sliders for a preset id that isn't real.
+  const rawActivePreset = doc?.active_preset;
+  const activePreset: PresetId | null =
+    typeof rawActivePreset === "string" && (PRESET_IDS as readonly string[]).includes(rawActivePreset)
+      ? (rawActivePreset as PresetId)
+      : null;
   const version = state?.version;
   // A safe stand-in ConfigDoc for the dropdown option builders when
   // nothing has loaded yet (state === null) -- presetOptions/
