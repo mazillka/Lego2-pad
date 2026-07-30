@@ -29,6 +29,7 @@ import asyncio
 import json
 import logging
 import os
+import tempfile
 
 try:
     import decky
@@ -84,6 +85,22 @@ DEFAULT_PRESET = {
     "tap_click_in_gamescope": True,
 }
 
+# Preset ids that may appear as a *slot key* inside presets{} -- i.e. all
+# fixed ids except "default", which is never a writable slot (D-02/D-18).
+CUSTOM_PRESET_IDS = ("custom1", "custom2", "custom3")
+
+# Recognized top-level keys of a v2 config document. Used only for a
+# benign informational log line on save_config (mirroring the daemon's
+# own lenient "unknown key ignored" logging) -- NEVER to reject a
+# document. Rejecting an unrecognized top-level key here would make the
+# plugin stricter than ggglide.glide.AppConfig.load, which drops one with
+# a log line rather than failing the load.
+KNOWN_TOP_LEVEL_KEYS = (
+    "version", "active_preset", "mode_presets", "presets",
+    "tick", "device_filter", "grab_in_gamescope",
+    "tap_max_duration", "tap_max_distance",
+)
+
 
 # --- Pure functions (no decky, no self) --------------------------------
 
@@ -137,6 +154,100 @@ def read_config(path: str) -> dict:
     contents are malformed -- callers (RPC verbs) catch these."""
     with open(path) as f:
         return json.load(f)
+
+
+def atomic_write_json(path: str, data: dict) -> None:
+    """Same-directory tempfile.mkstemp + os.replace, mirroring
+    migrate_v1_to_v2's _atomic_write helper in src/ggglide/glide.py
+    (D-15). The same-directory placement is load-bearing: os.replace is
+    only atomic within one filesystem, so a temp file in the system temp
+    dir would silently drop the guarantee. On any exception the temp file
+    is unlinked (ignoring OSError) before re-raising -- the target is
+    never touched unless the whole write succeeded."""
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".ggglide-plugin-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def validate_structural(config) -> str | None:
+    """Structural-only check (D-16): shape and known-id membership,
+    never numeric ranges. Returns None when acceptable, else a human-
+    readable sentence naming the problem. ggglide.glide.AppConfig.load
+    stays the single authority on whether a *value* is acceptable -- this
+    function must never refuse a document the daemon would take, and
+    never duplicates the daemon's numeric range table."""
+    if not isinstance(config, dict):
+        return f"config must be a JSON object, got {type(config).__name__}"
+
+    unknown_top = sorted(set(config) - set(KNOWN_TOP_LEVEL_KEYS))
+    if unknown_top:
+        log.info("save_config received unrecognized top-level key(s) %r -- "
+                  "passed through unchanged; the daemon drops these the "
+                  "same way on its own reload", unknown_top)
+
+    version = config.get("version")
+    # bool is a subclass of int (True == 1) -- reject it explicitly before
+    # the equality check or "version": true would silently pass as 2's
+    # neighbour instead of being refused (mirrors AppConfig.load's own
+    # guard against the same footgun).
+    if isinstance(version, bool) or version != 2:
+        return f"config.version must be the integer 2, got {version!r}"
+
+    active_preset = config.get("active_preset")
+    if active_preset not in PRESET_IDS:
+        return f"unknown active_preset: {active_preset!r}"
+
+    mode_presets = config.get("mode_presets")
+    if mode_presets is not None:
+        if not isinstance(mode_presets, dict):
+            return f"mode_presets must be an object, got {type(mode_presets).__name__}"
+        for mode in ("desktop", "gamescope"):
+            if mode not in mode_presets:
+                continue
+            value = mode_presets[mode]
+            if value is not None and value not in PRESET_IDS:
+                return f"unknown mode_presets.{mode}: {value!r}"
+
+    presets = config.get("presets")
+    if presets is not None:
+        if not isinstance(presets, dict):
+            return f"presets must be an object, got {type(presets).__name__}"
+        unknown_slots = sorted(set(presets) - set(PRESET_IDS))
+        if unknown_slots:
+            return f"unknown preset id(s) in presets: {unknown_slots!r}"
+        for slot, value in presets.items():
+            if not isinstance(value, dict):
+                return f"presets.{slot} must be an object, got {type(value).__name__}"
+
+    return None
+
+
+def default_preset_violation(config: dict) -> str | None:
+    """D-18: an incoming presets.default that differs from the canonical
+    DEFAULT_PRESET constant aborts the whole save with an error string --
+    never a silent strip. Returns None when presets.default is absent or
+    matches the constant field for field. Assumes validate_structural has
+    already confirmed presets.default (if present) is a dict."""
+    presets = config.get("presets") or {}
+    incoming = presets.get("default")
+    if incoming is None:
+        return None
+    for field_name, value in DEFAULT_PRESET.items():
+        if incoming.get(field_name) != value:
+            return (
+                "the 'default' preset cannot be modified -- "
+                f"field {field_name!r} differs from the built-in default"
+            )
+    return None
 
 
 # --- Async helpers -------------------------------------------------------
@@ -244,4 +355,36 @@ class Plugin:
                 return {"ok": True}
             except Exception as e:
                 _log_error(f"toggle_service failed: {e}")
+                return {"ok": False, "error": str(e)}
+
+    async def save_config(self, config: dict) -> dict:
+        """D-17: the argument is the entire v2 document the frontend
+        received from get_state and edited -- no key-path patching, no
+        merge, no question of which side won on a conflicting field.
+        Serialized against toggle_service via self._lock (D-24).
+        Validation strictly precedes the write so a rejected document
+        never touches disk; never raises across the RPC boundary
+        (D-13)."""
+        async with self._lock:
+            try:
+                err = validate_structural(config)
+                if err:
+                    return {"ok": False, "error": err}
+                err = default_preset_violation(config)
+                if err:
+                    return {"ok": False, "error": err}
+                atomic_write_json(self._config_path, config)
+                # D-15: as root there is no PID bookkeeping to do --
+                # kill -s HUP is the whole reload contract the daemon
+                # already implements (install_sighup_reload).
+                rc, out, err = await _command_runner(
+                    SYSTEMCTL, "kill", "-s", "HUP", UNIT)
+                if rc != 0:
+                    return {
+                        "ok": False,
+                        "error": err.strip() or "systemctl kill -s HUP failed",
+                    }
+                return {"ok": True}
+            except Exception as e:
+                _log_error(f"save_config failed: {e}")
                 return {"ok": False, "error": str(e)}
