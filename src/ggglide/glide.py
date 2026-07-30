@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from ggglide import evdev
 from ggglide.gamescope import gamescope_running
 from ggglide.physics import glide_steps
-from ggglide.tracker import CANCEL, Flick, TouchTracker
+from ggglide.tracker import CANCEL, Flick, Tap, TouchTracker
 from ggglide.uinput import VirtualMouse
 
 log = logging.getLogger("ggglide")
@@ -40,6 +40,11 @@ class Config:
     grab_in_gamescope: bool = False  # experimental: EVIOCGRAB touchpad in Game Mode.
     # On Legion Go 2 gamescope itself consumes the raw touchpad for its
     # cursor, so grabbing makes the pointer vanish — leave off there.
+    tap_click_in_gamescope: bool = True  # synthesize BTN_LEFT clicks on tap in
+    # Game Mode: the pad has no click hardware and gamescope has no
+    # tap-to-click (the desktop has KDE's — never double it there).
+    tap_max_duration: float = 0.18   # sec: longest touch that counts as a tap
+    tap_max_distance: float = 30.0   # touchpad units: max travel for a tap
 
     @classmethod
     def load(cls, path: str | None) -> "Config":
@@ -82,6 +87,10 @@ class Glider(threading.Thread):
     def cancel(self) -> None:
         with self._lock:
             self._steps = None
+
+    def is_active(self) -> bool:
+        with self._lock:
+            return self._steps is not None
 
     def run(self) -> None:
         while True:
@@ -162,8 +171,10 @@ def find_touchpad(cfg: Config) -> evdev.DeviceInfo | None:
     return None
 
 
-def read_loop(fd: int, tracker: TouchTracker, glider: Glider) -> None:
+def read_loop(fd: int, tracker: TouchTracker, glider: Glider,
+              mouse: VirtualMouse, cfg: Config) -> None:
     """Blocking-read the touchpad until the device disappears (OSError/EOF)."""
+    suppress_tap = False  # a touch that killed a glide is a stop, not a click
     while True:
         buf = os.read(fd, evdev.EVENT_SIZE * 64)
         if not buf:
@@ -171,10 +182,21 @@ def read_loop(fd: int, tracker: TouchTracker, glider: Glider) -> None:
         for ev in evdev.parse_events(buf):
             result = tracker.feed(ev)
             if result is CANCEL:
+                if (ev.type == evdev.EV_KEY and ev.code == evdev.BTN_TOUCH
+                        and ev.value == 1):
+                    suppress_tap = glider.is_active()
                 glider.cancel()
             elif isinstance(result, Flick):
                 log.info("flick vx=%.0f vy=%.0f", result.vx, result.vy)
                 glider.start_glide(result)
+            elif isinstance(result, Tap):
+                if (cfg.tap_click_in_gamescope and not suppress_tap
+                        and gamescope_running()):
+                    log.info("tap -> click")
+                    try:
+                        mouse.click()
+                    except OSError as e:
+                        log.error("mouse.click failed: %s", e)
 
 
 def run_daemon(cfg: Config) -> int:
@@ -205,7 +227,10 @@ def run_daemon(cfg: Config) -> int:
                                 "we still read, but events may not flow")
                 if watcher is not None:
                     watcher.set_fd(fd)
-                read_loop(fd, TouchTracker(cfg.flick_threshold), glider)
+                tracker = TouchTracker(cfg.flick_threshold,
+                                       tap_max_duration=cfg.tap_max_duration,
+                                       tap_max_distance=cfg.tap_max_distance)
+                read_loop(fd, tracker, glider, mouse, cfg)
             except OSError as e:
                 log.warning("device lost (%s); rescanning in 1s", e)
             finally:

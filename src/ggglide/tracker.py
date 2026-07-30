@@ -19,12 +19,22 @@ class Flick:
     vy: float
 
 
+@dataclass(frozen=True)
+class Tap:
+    """Short, near-stationary touch — a click candidate (no button hardware)."""
+
+
 class TouchTracker:
-    def __init__(self, flick_threshold: float, window: float = 0.04):
+    def __init__(self, flick_threshold: float, window: float = 0.04,
+                 tap_max_duration: float = 0.18, tap_max_distance: float = 30.0):
         self.flick_threshold = flick_threshold
         self.window = window
+        self.tap_max_duration = tap_max_duration
+        self.tap_max_distance = tap_max_distance
         self._samples: deque[tuple[float, float, float]] = deque()
         self._touching = False
+        self._touch_start_ts: float | None = None
+        self._first_sample: tuple[float, float] | None = None
         self._slot = 0
         self._seen_mt = False
         self._x: float | None = None
@@ -47,13 +57,26 @@ class TouchTracker:
         if ev.code == evdev.BTN_TOUCH:
             if ev.value == 1:
                 self._touching = True
+                self._touch_start_ts = ev.ts
+                self._first_sample = None
                 self._samples.clear()
                 return CANCEL
             self._touching = False
             vx, vy = flick_velocity(list(self._samples), self.window)
+            if self._first_sample is not None and self._samples:
+                dx = self._samples[-1][1] - self._first_sample[0]
+                dy = self._samples[-1][2] - self._first_sample[1]
+                displacement = math.hypot(dx, dy)
+            else:
+                displacement = 0.0
+            start_ts = self._touch_start_ts
             self._samples.clear()
             if math.hypot(vx, vy) >= self.flick_threshold:
                 return Flick(vx, vy)
+            if (start_ts is not None
+                    and ev.ts - start_ts <= self.tap_max_duration
+                    and displacement <= self.tap_max_distance):
+                return Tap()
             return None
         if ev.code in _CANCEL_BUTTONS and ev.value == 1:
             return CANCEL
@@ -80,6 +103,8 @@ class TouchTracker:
 
     def _feed_syn(self, ev: evdev.InputEvent) -> None:
         if self._touching and self._x is not None and self._y is not None:
+            if self._first_sample is None:
+                self._first_sample = (self._x, self._y)
             self._samples.append((ev.ts, self._x, self._y))
             while self._samples and ev.ts - self._samples[0][0] > BUFFER_SECONDS:
                 self._samples.popleft()

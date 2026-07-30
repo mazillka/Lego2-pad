@@ -55,6 +55,18 @@ class VirtualMouse:
         )
         os.write(self._fd, buf)
 
+    def click(self) -> None:
+        """Left-button press + release at the current cursor position."""
+        now = time.time()
+        os.write(self._fd,
+                 evdev.pack_event(now, evdev.EV_KEY, evdev.BTN_LEFT, 1)
+                 + evdev.pack_event(now, evdev.EV_SYN, evdev.SYN_REPORT, 0))
+        time.sleep(0.015)  # some UIs debounce zero-length presses
+        now = time.time()
+        os.write(self._fd,
+                 evdev.pack_event(now, evdev.EV_KEY, evdev.BTN_LEFT, 0)
+                 + evdev.pack_event(now, evdev.EV_SYN, evdev.SYN_REPORT, 0))
+
     def close(self) -> None:
         try:
             fcntl.ioctl(self._fd, UI_DEV_DESTROY)
