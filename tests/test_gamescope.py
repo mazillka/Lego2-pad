@@ -19,8 +19,14 @@ def test_no_gamescope(tmp_path):
     assert gamescope_running(proc_root=str(tmp_path)) is False
 
 
-def test_ignores_prefix_matches(tmp_path):
-    make_proc(tmp_path, {101: "gamescope-session"})
+def test_detects_wayland_backend_name(tmp_path):
+    make_proc(tmp_path, {101: "systemd", 202: "gamescope-wl"})
+    assert gamescope_running(proc_root=str(tmp_path)) is True
+
+
+def test_ignores_session_wrapper_scripts(tmp_path):
+    # comm is truncated to 15 chars: "start-gamescope-session" -> "start-gamescope"
+    make_proc(tmp_path, {101: "start-gamescope", 102: "gamescope-sessi"})
     assert gamescope_running(proc_root=str(tmp_path)) is False
 
 
