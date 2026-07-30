@@ -170,10 +170,31 @@ def atomic_write_json(path: str, data: dict) -> None:
     only atomic within one filesystem, so a temp file in the system temp
     dir would silently drop the guarantee. On any exception the temp file
     is unlinked (ignoring OSError) before re-raising -- the target is
-    never touched unless the whole write succeeded."""
+    never touched unless the whole write succeeded.
+
+    Preserves the target's existing mode and ownership across the
+    replace (WR-04): mkstemp always creates its temp file as 0600 owned
+    by the calling process, so without this the replaced file would
+    silently narrow to root-only 0600 on every save -- the plugin
+    backend runs with the "root" flag, so this broke `deck`'s ability to
+    read config.json for on-device troubleshooting. If the target does
+    not yet exist there is nothing to preserve, so mode defaults to
+    0644 and ownership is left as whatever mkstemp already set. A
+    chown failure (e.g. running unprivileged, as in the test suite) is
+    swallowed -- best-effort only, never fatal to the write itself."""
     directory = os.path.dirname(os.path.abspath(path)) or "."
     fd, tmp = tempfile.mkstemp(dir=directory, prefix=".ggglide-plugin-")
     try:
+        try:
+            st = os.stat(path)
+        except FileNotFoundError:
+            st = None
+        os.chmod(tmp, (st.st_mode & 0o777) if st is not None else 0o644)
+        if st is not None:
+            try:
+                os.chown(tmp, st.st_uid, st.st_gid)
+            except OSError:
+                pass
         with os.fdopen(fd, "w") as f:
             json.dump(data, f, indent=2)
         os.replace(tmp, path)
