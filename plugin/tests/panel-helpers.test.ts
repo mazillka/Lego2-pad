@@ -21,8 +21,43 @@ import {
   createDocDebouncer,
   createSequenceGuard,
   physicsControlsDisabled,
+  modeOptions,
+  withModePreset,
+  readModePreset,
 } from "../src/panel-helpers.ts";
 import type { ConfigDoc, PhysicsField, PresetDoc } from "../src/panel-helpers.ts";
+
+// Local proxy for plugin/main.py's validate_structural mode_presets branch
+// (see 03-03-PLAN.md's interfaces block) -- walks a produced document and
+// checks the same conditions the backend checks, rather than reimplementing
+// validation as production code. Every builder's output in this file is run
+// through this so the frontend has a fast local "would the backend take
+// this" proxy without adding a second validation authority.
+function assertPassesBackendModePresetsCheck(doc: ConfigDoc): void {
+  assert.strictEqual(doc.version, 2);
+  assert.ok((PRESET_IDS as readonly string[]).includes(doc.active_preset));
+  const modePresets = doc.mode_presets;
+  if (modePresets !== undefined && modePresets !== null) {
+    assert.strictEqual(typeof modePresets, "object");
+    for (const mode of ["desktop", "gamescope"] as const) {
+      if (!(mode in modePresets)) continue;
+      const value = modePresets[mode];
+      if (value !== null) {
+        assert.ok(
+          (PRESET_IDS as readonly string[]).includes(value as string),
+          `mode_presets.${mode} is neither null nor a known preset id: ${String(value)}`,
+        );
+      }
+    }
+  }
+  for (const id of PRESET_IDS) {
+    if (id === "default") continue;
+    const slot = doc.presets?.[id];
+    if (slot !== undefined) {
+      assert.strictEqual(typeof slot, "object");
+    }
+  }
+}
 
 // --- Fake timer pair (the injection seam createDocDebouncer accepts) ---
 // A virtual clock + queue of {id, at, fn} entries, driven manually --
@@ -348,6 +383,79 @@ test("presetLabel: falls back to SLOT_LABELS when a slot is missing entirely or 
   assert.strictEqual(presetLabel(docSlotNoLabel, "custom3"), "Custom 3");
 
   assert.strictEqual(presetLabel(FULL_DOC, "default"), "Default");
+});
+
+// --- modeOptions / withModePreset / readModePreset (D-38, D-06) ---
+
+test("modeOptions: returns five options -- the four presets in PRESET_IDS order, plus a final 'none' option labeled 'None'", () => {
+  const options = modeOptions(FULL_DOC);
+
+  assert.strictEqual(options.length, 5);
+  assert.deepStrictEqual(
+    options.map((o) => o.data),
+    ["default", "custom1", "custom2", "custom3", "none"],
+  );
+  assert.strictEqual(options[0].label, "Default");
+  assert.strictEqual(options[1].label, "Custom 1");
+  assert.strictEqual(options[4].label, "None");
+});
+
+test("withModePreset: sets mode_presets.desktop to the id string and leaves gamescope and every other key untouched", () => {
+  const next = withModePreset(FULL_DOC, "desktop", "custom2");
+
+  assert.strictEqual(next.mode_presets!.desktop, "custom2");
+  assert.strictEqual(next.mode_presets!.gamescope, FULL_DOC.mode_presets!.gamescope);
+  assert.strictEqual(next.tick, FULL_DOC.tick);
+  assert.strictEqual(next.some_future_flag, true);
+  assert.deepStrictEqual(next.presets, FULL_DOC.presets);
+
+  // The original document must be untouched (deep copy, not mutation).
+  assert.strictEqual(FULL_DOC.mode_presets!.desktop, null);
+
+  assertPassesBackendModePresetsCheck(next);
+});
+
+test("withModePreset: choosing 'none' writes JSON null into that mode's slot -- an explicit null, key present not deleted", () => {
+  const withDesktop = withModePreset(FULL_DOC, "desktop", "custom1");
+  const next = withModePreset(withDesktop, "gamescope", "none");
+
+  assert.strictEqual("gamescope" in next.mode_presets!, true);
+  assert.strictEqual(next.mode_presets!.gamescope, null);
+  // Strict identity check, not a falsy check -- null and the string "none"
+  // are different on the wire; this is the whole point of this row.
+  assert.strictEqual(next.mode_presets!.gamescope, null);
+
+  assertPassesBackendModePresetsCheck(next);
+});
+
+test("withModePreset: on a document with no mode_presets key at all, creates it carrying both keys, the untouched one defaulting to null", () => {
+  const doc: ConfigDoc = { version: 2, active_preset: "custom1" };
+  const next = withModePreset(doc, "desktop", "custom2");
+
+  assert.strictEqual(next.mode_presets!.desktop, "custom2");
+  assert.strictEqual(next.mode_presets!.gamescope, null);
+
+  assertPassesBackendModePresetsCheck(next);
+});
+
+test("readModePreset: returns the stored preset id when set, and 'none' when the stored value is null, absent, or mode_presets itself is missing", () => {
+  assert.strictEqual(readModePreset(FULL_DOC, "desktop"), "none");
+
+  const withAssigned = withModePreset(FULL_DOC, "desktop", "custom3");
+  assert.strictEqual(readModePreset(withAssigned, "desktop"), "custom3");
+
+  const docNoModePresets: ConfigDoc = { version: 2, active_preset: "default" };
+  assert.strictEqual(readModePreset(docNoModePresets, "desktop"), "none");
+  assert.strictEqual(readModePreset(docNoModePresets, "gamescope"), "none");
+
+  const docMissingKey: ConfigDoc = { version: 2, active_preset: "default", mode_presets: { desktop: "custom1" } as ConfigDoc["mode_presets"] };
+  assert.strictEqual(readModePreset(docMissingKey, "gamescope"), "none");
+});
+
+test("withModePreset: a round-tripped document still satisfies the backend's structural rules (version 2, active_preset known, every mode_presets value null-or-known-id, every preset slot an object)", () => {
+  let doc = withModePreset(FULL_DOC, "desktop", "custom2");
+  doc = withModePreset(doc, "gamescope", "none");
+  assertPassesBackendModePresetsCheck(doc);
 });
 
 // --- readPresetField ---

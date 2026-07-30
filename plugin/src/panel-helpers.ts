@@ -300,6 +300,52 @@ export function customSlotOptions(doc: ConfigDoc): CustomPresetOption[] {
   }));
 }
 
+// --- Mode-assignment builders (D-38): desktop/gamescope preset choice ---
+
+// The QAM-facing choice for a mode dropdown: any real preset id, or the
+// literal opt-out token "none". This is the wire-adjacent type -- the
+// builder below is the single place "none" is translated to JSON null
+// before the document leaves the frontend (D-06 via D-38).
+export type ModeChoice = PresetId | "none";
+
+export interface ModeOption {
+  data: ModeChoice;
+  label: string;
+}
+
+// Same fixed four presets as presetOptions, in PRESET_IDS order, plus one
+// final "None" option -- never derived from doc.mode_presets, so the list
+// can never shrink or vary at runtime (mirrors presetOptions/customSlotOptions
+// discipline).
+export function modeOptions(doc: ConfigDoc): ModeOption[] {
+  return [...PRESET_IDS.map((id) => ({ data: id as ModeChoice, label: presetLabel(doc, id) })), { data: "none", label: "None" }];
+}
+
+// Sets mode_presets[mode] on a full deep copy; every other top-level key
+// and the other mode slot are carried through untouched. Choosing "none"
+// writes a real JSON null (not the string "none"), which is what
+// validate_structural and AppConfig.load both accept as the opt-out
+// (D-06/D-38). If mode_presets is missing entirely it is created with
+// both keys, the untouched one defaulting to null -- mirroring
+// config.example.json's own shape.
+export function withModePreset(doc: ConfigDoc, mode: "desktop" | "gamescope", choice: ModeChoice): ConfigDoc {
+  const next: ConfigDoc = structuredClone(doc);
+  const existing = next.mode_presets ?? { desktop: null, gamescope: null };
+  const value: PresetId | null = choice === "none" ? null : choice;
+  next.mode_presets = { ...existing, [mode]: value };
+  return next;
+}
+
+// Reads mode_presets[mode] back as a ModeChoice -- the stored preset id
+// when set, or the string "none" when the stored value is null, absent,
+// or mode_presets itself is missing. Always returns a value that is one
+// of modeOptions()'s own `data` values, so it can be handed to
+// `selectedOption` directly (RESEARCH Pitfall 3).
+export function readModePreset(doc: ConfigDoc, mode: "desktop" | "gamescope"): ModeChoice {
+  const value = doc.mode_presets?.[mode];
+  return value ?? "none";
+}
+
 // --- Shared per-document debounce (D-31) ---
 
 // The injection seam tests drive: any object exposing setTimeout/
