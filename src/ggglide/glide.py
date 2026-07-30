@@ -428,8 +428,11 @@ class ConfigHolder:
         return cfg, cfg.preset(preset_id)
 
     def set(self, new: AppConfig) -> None:
-        self._cfg = new
+        # Clear the override before swapping the config (IN-01): a
+        # concurrent snapshot() landing between these two writes must never
+        # observe the new cfg paired with the stale mode override.
         self._mode_preset = None  # D-05: manual/mode override lasts until next reload
+        self._cfg = new
 
     def set_mode_preset(self, preset_id: str) -> None:
         self._mode_preset = preset_id
