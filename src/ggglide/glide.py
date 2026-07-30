@@ -98,7 +98,12 @@ class Glider(threading.Thread):
                 with self._lock:
                     if self._steps is not steps:
                         break
-                self._mouse.move(*step)
+                try:
+                    self._mouse.move(*step)
+                except OSError as e:
+                    log.error("mouse.move failed: %s", e)
+                    self.cancel()
+                    break
                 time.sleep(self._cfg.tick)
 
 
@@ -166,7 +171,11 @@ def main(argv=None) -> int:
                         format="%(asctime)s %(levelname)s %(message)s")
     cfg = Config.load(args.config)
     log.info("config: %s", cfg)
-    return run_daemon(cfg)
+    try:
+        return run_daemon(cfg)
+    except KeyboardInterrupt:
+        log.info("interrupted, exiting")
+        return 0
 
 
 if __name__ == "__main__":

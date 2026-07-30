@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import select
 import subprocess
 import sys
 import time
@@ -45,15 +46,23 @@ def cmd_list() -> None:
 
 def cmd_record(path: str, out: str, seconds: float) -> None:
     fd = os.open(path, os.O_RDONLY)
-    deadline = time.time() + seconds
-    n = 0
-    print(f"Recording {path} for {seconds:.0f}s -> {out} ... move your finger now.")
-    with open(out, "wb") as f:
-        while time.time() < deadline:
-            buf = os.read(fd, evdev.EVENT_SIZE * 64)
-            f.write(buf)
-            n += len(buf) // evdev.EVENT_SIZE
-    os.close(fd)
+    try:
+        deadline = time.time() + seconds
+        n = 0
+        print(f"Recording {path} for {seconds:.0f}s -> {out} ... move your finger now.")
+        with open(out, "wb") as f:
+            while True:
+                remaining = deadline - time.time()
+                if remaining <= 0:
+                    break
+                ready, _, _ = select.select([fd], [], [], remaining)
+                if not ready:
+                    break  # deadline hit with no data (silent device)
+                buf = os.read(fd, evdev.EVENT_SIZE * 64)
+                f.write(buf)
+                n += len(buf) // evdev.EVENT_SIZE
+    finally:
+        os.close(fd)
     print(f"Recorded {n} events.")
 
 

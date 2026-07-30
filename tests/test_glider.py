@@ -26,6 +26,14 @@ class FakeMouse:
         pass
 
 
+class FailingMouse(FakeMouse):
+    """Test double whose move() raises OSError, simulating a lost uinput node."""
+
+    def move(self, dx: int, dy: int) -> None:
+        super().move(dx, dy)
+        raise OSError("No such device")
+
+
 def test_glider_cancel_on_exhaustion_does_not_clobber_new_glide():
     """Natural exhaustion should not clobber a concurrently-started new glide."""
     mouse = FakeMouse()
@@ -135,3 +143,34 @@ def test_glider_replace_glide_mid_flight():
     glider.cancel()
     time.sleep(0.01)
     assert True, "No deadlock occurred"
+
+
+def test_glider_survives_oserror_from_mouse_move():
+    """An OSError from mouse.move() must not silently kill the glider thread."""
+    mouse = FailingMouse()
+    cfg = Config(
+        friction=0.0,
+        tick=0.001,
+        stop_speed=1.0,
+        max_speed=1000.0,
+        speed_scale=1.0,
+    )
+
+    glider = Glider(mouse, cfg)
+    glider.start()
+
+    glider.start_glide(Flick(vx=50.0, vy=0.0))
+    time.sleep(0.05)
+
+    # The move() call raised, but the thread must still be alive and
+    # responsive to further work (not silently dead).
+    assert glider.is_alive(), "Glider thread must survive an OSError from move()"
+
+    with mouse.lock:
+        assert len(mouse.moves) >= 1, "The failing move should still have been attempted"
+
+    # Thread should still accept and play a subsequent glide on a healthy mouse.
+    mouse.move = FakeMouse.move.__get__(mouse, FakeMouse)
+    glider.start_glide(Flick(vx=50.0, vy=0.0))
+    time.sleep(0.05)
+    assert glider.is_alive(), "Glider thread must remain alive for subsequent glides"
