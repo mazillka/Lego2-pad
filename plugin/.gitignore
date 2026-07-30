@@ -1,0 +1,4 @@
+node_modules
+dist
+version.txt
+src/version.ts
