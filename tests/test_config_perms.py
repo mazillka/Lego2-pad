@@ -16,6 +16,8 @@ import json
 import os
 import stat
 
+import pytest
+
 import ggglide.glide as g
 import main as plugin  # plugin/main.py, importable via pytest.ini's pythonpath
 
@@ -278,3 +280,108 @@ def test_plugin_atomic_write_json_chown_permission_error_still_produces_valid_fi
 
     assert json.loads(target.read_text()) == data
     assert _mode(target) == 0o644
+
+
+# --- Task 3: parity between the two duplicated implementations ---
+#
+# ggglide.glide._apply_target_perms and main._apply_target_perms are
+# deliberate duplicates living in two separately-deployed trees that
+# cannot import each other (the daemon ships as src/ggglide/, the
+# plugin ships to ~/homebrew/plugins/ggglide/). This table drives both
+# through the same scenarios and asserts identical observable outcomes
+# (resulting mode, os.chown call arguments) -- not source text, which
+# would fail on harmless comment/docstring differences -- so a future
+# edit to one that changes behavior fails here loudly.
+
+_IMPLS = pytest.mark.parametrize(
+    "apply_perms",
+    [g._apply_target_perms, plugin._apply_target_perms],
+    ids=["ggglide.glide", "plugin.main"],
+)
+
+
+@_IMPLS
+def test_parity_target_exists_0644_stays_0644(tmp_path, apply_perms):
+    target = tmp_path / "config.json"
+    target.write_text("{}")
+    target.chmod(0o644)
+    tmp = tmp_path / ".tmp"
+    tmp.write_text("{}")
+    tmp.chmod(0o600)
+
+    apply_perms(str(tmp), str(target))
+
+    assert _mode(tmp) == 0o644
+
+
+@_IMPLS
+def test_parity_target_exists_0600_preserved(tmp_path, apply_perms):
+    target = tmp_path / "config.json"
+    target.write_text("{}")
+    target.chmod(0o600)
+    tmp = tmp_path / ".tmp"
+    tmp.write_text("{}")
+    tmp.chmod(0o644)
+
+    apply_perms(str(tmp), str(target))
+
+    assert _mode(tmp) == 0o600
+
+
+@_IMPLS
+def test_parity_target_absent_ends_at_0644(tmp_path, apply_perms):
+    target = tmp_path / "config.json"  # absent
+    tmp = tmp_path / ".tmp"
+    tmp.write_text("{}")
+    tmp.chmod(0o600)
+
+    apply_perms(str(tmp), str(target))
+
+    assert _mode(tmp) == 0o644
+
+
+@_IMPLS
+def test_parity_target_absent_chown_uses_parent_dir_uid_gid(tmp_path, apply_perms, monkeypatch):
+    target = tmp_path / "config.json"  # absent
+    tmp = tmp_path / ".tmp"
+    tmp.write_text("{}")
+
+    calls = []
+    monkeypatch.setattr(os, "chown", lambda path, uid, gid: calls.append((path, uid, gid)))
+
+    apply_perms(str(tmp), str(target))
+
+    dir_st = os.stat(tmp_path)
+    assert calls == [(str(tmp), dir_st.st_uid, dir_st.st_gid)]
+
+
+@_IMPLS
+def test_parity_target_exists_chown_uses_targets_uid_gid(tmp_path, apply_perms, monkeypatch):
+    target = tmp_path / "config.json"
+    target.write_text("{}")
+    tmp = tmp_path / ".tmp"
+    tmp.write_text("{}")
+
+    calls = []
+    monkeypatch.setattr(os, "chown", lambda path, uid, gid: calls.append((path, uid, gid)))
+
+    apply_perms(str(tmp), str(target))
+
+    st = os.stat(target)
+    assert calls == [(str(tmp), st.st_uid, st.st_gid)]
+
+
+@_IMPLS
+def test_parity_chown_denied_does_not_raise_and_mode_still_applied(tmp_path, apply_perms, monkeypatch):
+    target = tmp_path / "config.json"
+    target.write_text("{}")
+    target.chmod(0o644)
+    tmp = tmp_path / ".tmp"
+    tmp.write_text("{}")
+    tmp.chmod(0o600)
+
+    monkeypatch.setattr(os, "chown", lambda *a, **kw: (_ for _ in ()).throw(PermissionError()))
+
+    apply_perms(str(tmp), str(target))  # must not raise
+
+    assert _mode(tmp) == 0o644
