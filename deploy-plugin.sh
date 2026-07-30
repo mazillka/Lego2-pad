@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build and deploy the ggglide Decky plugin to the device. Usage:
+# Build and deploy the FrickPad Decky plugin to the device. Usage:
 #   GLIDE_HOST=deck@192.168.1.42 ./deploy-plugin.sh
 #   ./deploy-plugin.sh --dry-run    # build + print remote commands, no device contact
-#   GGGLIDE_LOG_CMD='ssh "$HOST" some-other-command' ./deploy-plugin.sh
+#   FRICKPAD_LOG_CMD='ssh "$HOST" some-other-command' ./deploy-plugin.sh
 #
 # Beside the existing deploy.sh (daemon sources, untouched) -- this script
 # owns the plugin/ tree only: build on the Mac, rsync a curated file list,
@@ -35,10 +35,10 @@ VERSION=$(cat plugin/version.txt)
 # independent copies of the same three commands previously drifted
 # apart silently if only one side was edited (WR-06); reusing the same
 # array in both places makes that impossible.
-MKDIR_ARGS=(ssh "$HOST" mkdir -p homebrew/plugins/ggglide)
+MKDIR_ARGS=(ssh "$HOST" mkdir -p homebrew/plugins/frickpad)
 RSYNC_ARGS=(rsync -a --exclude=node_modules --exclude=.DS_Store --exclude=.git
   plugin/dist plugin/main.py plugin/plugin.json plugin/package.json plugin/version.txt
-  "$HOST:homebrew/plugins/ggglide/")
+  "$HOST:homebrew/plugins/frickpad/")
 RESTART_ARGS=(ssh -t "$HOST" sudo systemctl restart plugin_loader)
 
 if [ "$DRY_RUN" = true ]; then
@@ -47,7 +47,7 @@ if [ "$DRY_RUN" = true ]; then
   echo "  ${MKDIR_ARGS[*]}"
   echo "  ${RSYNC_ARGS[*]}"
   echo "  ${RESTART_ARGS[*]}"
-  echo "  (then a staleness check via GGGLIDE_LOG_CMD or the candidate log commands below)"
+  echo "  (then a staleness check via FRICKPAD_LOG_CMD or the candidate log commands below)"
   exit 0
 fi
 
@@ -59,7 +59,7 @@ fi
 
 if ! "${RSYNC_ARGS[@]}"; then
   echo "rsync failed -- if this is a permissions error on a root-owned plugins dir, try:" >&2
-  echo "  ssh $HOST 'sudo chown -R deck:deck ~/homebrew/plugins/ggglide'" >&2
+  echo "  ssh $HOST 'sudo chown -R deck:deck ~/homebrew/plugins/frickpad'" >&2
   exit 1
 fi
 
@@ -80,7 +80,7 @@ sleep 3
 # a version= token.
 
 CANDIDATES=(
-  "ssh \"$HOST\" 'cat ~/homebrew/logs/ggglide/*.log 2>/dev/null'"
+  "ssh \"$HOST\" 'cat ~/homebrew/logs/frickpad/*.log 2>/dev/null'"
   "ssh \"$HOST\" 'cat ~/homebrew/logs/*.log 2>/dev/null'"
   "ssh \"$HOST\" 'journalctl --user -u plugin_loader --no-pager -n 300 2>/dev/null'"
   "ssh \"$HOST\" 'sudo journalctl -u plugin_loader --no-pager -n 300 2>/dev/null'"
@@ -89,9 +89,9 @@ CANDIDATES=(
 DEPLOYED=""
 TRIED=()
 
-if [ -n "${GGGLIDE_LOG_CMD:-}" ]; then
-  TRIED+=("GGGLIDE_LOG_CMD override: $GGGLIDE_LOG_CMD")
-  OUTPUT=$(eval "$GGGLIDE_LOG_CMD" || true)
+if [ -n "${FRICKPAD_LOG_CMD:-}" ]; then
+  TRIED+=("FRICKPAD_LOG_CMD override: $FRICKPAD_LOG_CMD")
+  OUTPUT=$(eval "$FRICKPAD_LOG_CMD" || true)
   DEPLOYED=$(printf '%s\n' "$OUTPUT" | grep -o 'version=[0-9a-zA-Z.+-]*' | tail -1 | cut -d= -f2 || true)
 fi
 
@@ -108,7 +108,7 @@ if [ -z "$DEPLOYED" ]; then
 fi
 
 echo
-echo "Deployed to $HOST:~/homebrew/plugins/ggglide/"
+echo "Deployed to $HOST:~/homebrew/plugins/frickpad/"
 echo "Built version:    $VERSION"
 
 if [ -z "$DEPLOYED" ]; then
@@ -119,8 +119,8 @@ if [ -z "$DEPLOYED" ]; then
     echo "  - $CMD"
   done
   echo
-  echo "Set GGGLIDE_LOG_CMD to the real log sink once known, e.g.:"
-  echo "  GGGLIDE_LOG_CMD='ssh $HOST \"journalctl --user -u plugin_loader -n 50\"' ./deploy-plugin.sh"
+  echo "Set FRICKPAD_LOG_CMD to the real log sink once known, e.g.:"
+  echo "  FRICKPAD_LOG_CMD='ssh $HOST \"journalctl --user -u plugin_loader -n 50\"' ./deploy-plugin.sh"
   echo "'Not deployed' must never be reported as success -- exiting non-zero."
   exit 1
 elif [ "$DEPLOYED" = "$VERSION" ]; then

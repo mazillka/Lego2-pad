@@ -1,5 +1,5 @@
 {
-  "name": "ggglide",
+  "name": "frickpad",
   "version": "0.1.0",
   "description": "Touchpad flick inertia control for Legion Go 2 -- Decky plugin frontend",
   "type": "module",

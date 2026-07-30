@@ -1,10 +1,10 @@
 {
-  "name": "ggglide",
+  "name": "frickpad",
   "author": "inkie",
   "flags": ["root"],
   "api_version": 1,
   "publish": {
     "tags": ["utility"],
-    "description": "Touchpad flick inertia control for Legion Go 2 -- toggle the ggglide daemon and tune its physics from the QAM."
+    "description": "Touchpad flick inertia control for Legion Go 2 -- toggle the FrickPad daemon and tune its physics from the QAM."
   }
 }

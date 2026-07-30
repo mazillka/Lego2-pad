@@ -1,14 +1,14 @@
 /**
- * Pure, erasable-TypeScript panel logic for the ggglide QAM control panel.
+ * Pure, erasable-TypeScript panel logic for the frickpad QAM control panel.
  *
  * No React, no @decky/* imports here -- this module is a plain data/logic
  * layer so `node --test` can load it directly (Node's native type
  * stripping) without a build step or @types/node. Constants below mirror
- * `src/ggglide/glide.py` field for field (D-28); `plugin/tests/panel-helpers.test.ts`
+ * `src/frickpad/glide.py` field for field (D-28); `plugin/tests/panel-helpers.test.ts`
  * is the automated drift guard that keeps this copy honest.
  */
 
-// --- Preset id / physics-field constants (mirrors src/ggglide/glide.py) ---
+// --- Preset id / physics-field constants (mirrors src/frickpad/glide.py) ---
 
 export const PRESET_IDS = ["default", "custom1", "custom2", "custom3"] as const;
 
@@ -41,7 +41,7 @@ export interface PresetDoc {
   tap_click_in_gamescope: boolean;
 }
 
-// Mirrors src/ggglide/glide.py's DEFAULT_PRESET module constant exactly.
+// Mirrors src/frickpad/glide.py's DEFAULT_PRESET module constant exactly.
 // The daemon never reads presets.default from disk -- AppConfig.preset
 // ("default") returns this constant unconditionally, which is what makes
 // immutability structural. readPresetField below mirrors that for the
@@ -58,7 +58,7 @@ export const DEFAULT_PRESET: PresetDoc = {
 };
 
 // Positional labels a custom slot gets when it's seeded fresh (missing
-// entirely from the document) -- mirrors src/ggglide/glide.py's
+// entirely from the document) -- mirrors src/frickpad/glide.py's
 // _SLOT_LABELS exactly.
 export const SLOT_LABELS: Record<CustomPresetId, string> = {
   custom1: "Custom 1",
@@ -69,7 +69,7 @@ export const SLOT_LABELS: Record<CustomPresetId, string> = {
 // Inclusive low/high bounds for the six preset-owned numeric fields only
 // (the three global AppConfig fields -- tick, tap_max_duration,
 // tap_max_distance -- are not panel-editable this phase, see UI-SPEC
-// section 5's "out of scope" note). Mirrors src/ggglide/glide.py's BOUNDS
+// section 5's "out of scope" note). Mirrors src/frickpad/glide.py's BOUNDS
 // dict for these six keys exactly.
 export const BOUNDS: Record<PhysicsField, readonly [number, number]> = {
   flick_threshold: [100.0, 5000.0],

@@ -598,7 +598,7 @@ test("STEPS: every field's BOUNDS range is a whole number of steps (both endpoin
 // --- Constants sync: panel-helpers.ts must never drift from glide.py ---
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const glidePyPath = path.join(here, "..", "..", "src", "ggglide", "glide.py");
+const glidePyPath = path.join(here, "..", "..", "src", "frickpad", "glide.py");
 const glideSrc = fs.readFileSync(glidePyPath, "utf8");
 
 test("constants sync: BOUNDS mirrors glide.py's BOUNDS dict for every field the panel exposes", () => {

@@ -136,7 +136,7 @@ function Content() {
         return;
       }
       if (!result.ok) {
-        toaster.toast({ title: "ggglide", body: result.error ?? "get_state failed" });
+        toaster.toast({ title: "FrickPad", body: result.error ?? "get_state failed" });
         setInitialFetchDone(true);
         return;
       }
@@ -161,7 +161,7 @@ function Content() {
       if (!sequenceRef.current!.isLatest(token)) {
         return;
       }
-      toaster.toast({ title: "ggglide", body: `get_state RPC failed: ${String(e)}` });
+      toaster.toast({ title: "FrickPad", body: `get_state RPC failed: ${String(e)}` });
       setInitialFetchDone(true);
     }
   }
@@ -170,10 +170,10 @@ function Content() {
     try {
       const result = await toggleService(next);
       if (!result.ok) {
-        toaster.toast({ title: "ggglide", body: result.error ?? "toggle failed" });
+        toaster.toast({ title: "FrickPad", body: result.error ?? "toggle failed" });
       }
     } catch (e) {
-      toaster.toast({ title: "ggglide", body: `toggle_service RPC failed: ${String(e)}` });
+      toaster.toast({ title: "FrickPad", body: `toggle_service RPC failed: ${String(e)}` });
     }
     // Never set the displayed value from the requested value -- always
     // re-read real state, so a failed toggle visibly snaps back instead
@@ -188,10 +188,10 @@ function Content() {
     try {
       const result = await saveConfig(doc);
       if (!result.ok) {
-        toaster.toast({ title: "ggglide", body: result.error ?? "save failed" });
+        toaster.toast({ title: "FrickPad", body: result.error ?? "save failed" });
       }
     } catch (e) {
-      toaster.toast({ title: "ggglide", body: `save_config RPC failed: ${String(e)}` });
+      toaster.toast({ title: "FrickPad", body: `save_config RPC failed: ${String(e)}` });
     }
     await refresh();
   }
@@ -257,11 +257,11 @@ function Content() {
     try {
       result = await saveConfig(nextDoc);
       if (!result.ok) {
-        toaster.toast({ title: "ggglide", body: result.error ?? "save failed" });
+        toaster.toast({ title: "FrickPad", body: result.error ?? "save failed" });
       }
     } catch (e) {
       result = { ok: false };
-      toaster.toast({ title: "ggglide", body: `save_config RPC failed: ${String(e)}` });
+      toaster.toast({ title: "FrickPad", body: `save_config RPC failed: ${String(e)}` });
     }
     await refresh();
     return result;
@@ -294,7 +294,7 @@ function Content() {
       // The one deliberate success toast in the panel (D-36) -- a copy
       // has no other visible effect, so silence here would look like
       // nothing happened.
-      toaster.toast({ title: "ggglide", body: `Copied to ${label}` });
+      toaster.toast({ title: "FrickPad", body: `Copied to ${label}` });
     }
   }
 
@@ -328,7 +328,7 @@ function Content() {
   }
 
   return (
-    <PanelSection title="ggglide">
+    <PanelSection title="FrickPad">
       <PanelSectionRow>
         <ToggleField
           label="Inertia"
@@ -504,8 +504,8 @@ function Content() {
 
 export default definePlugin(() => {
   return {
-    name: "ggglide",
-    titleView: <div className={staticClasses.Title}>ggglide</div>,
+    name: "FrickPad",
+    titleView: <div className={staticClasses.Title}>FrickPad</div>,
     content: <Content />,
     icon: <FaWind />,
   };
