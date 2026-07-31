@@ -52,6 +52,10 @@ Requirements: a Legion Go 2 on SteamOS with **Decky Loader** installed, and Deck
 3. On the device, open Decky Loader's settings and use **Install from ZIP/URL**, pointing
    it at the downloaded file (or the direct **Releases** URL).
 4. Open the Quick Access Menu, find FrickPad, and press **Install daemon** once.
+5. Recommended: in Steam → Settings → Controller → Desktop Layout → Edit, set the
+   trackpad binding to None. Steam reads the controller through its own channel, so a
+   trackpad-as-mouse binding fights the glide — tap buzzing and doubled cursor movement.
+   Do the same in any Game Mode layout that maps the trackpad to Mouse.
 
 No password is ever requested. See [INSTALL.md](./INSTALL.md) for the full walkthrough,
 including exactly what **Install daemon** changes on the machine — and note that the KDE
