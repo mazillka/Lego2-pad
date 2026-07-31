@@ -57,7 +57,7 @@ Requirements: a Legion Go 2 on SteamOS with **Decky Loader** installed, and Deck
    trackpad-as-mouse binding fights the glide — tap buzzing and doubled cursor movement.
    Do the same in any Game Mode layout that maps the trackpad to Mouse.
 
-No password is ever requested. See [INSTALL.md](./INSTALL.md) for the full walkthrough,
+See [INSTALL.md](./INSTALL.md) for the full walkthrough,
 including exactly what **Install daemon** changes on the machine — and note that the KDE
 flat pointer profile only takes effect at your next Desktop-mode login.
 
