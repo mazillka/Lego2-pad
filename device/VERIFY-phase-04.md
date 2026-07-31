@@ -373,16 +373,18 @@ mechanism itself, since the two are different kinds of finding.
 
 | # | Check | Pass/Fail | Notes |
 |---|-------|-----------|-------|
-| 1 | Sideload the real artifact via Install from ZIP/URL | | |
-| 2 | Pre-install view | | |
-| 3 | Sentinel config survives install | | |
-| 4 | One-press install, no password, every on-device effect | | |
-| 5 | Fresh-default physics, no migration line | | |
-| 6 | Device selection with an empty device_filter | | |
-| 7 | Blocked-touchpad detection and one-tap repair | | |
-| 8 | The live preset label (D-59) | | |
-| 9 | Uninstall daemon is a full wipe | | |
-| 10 | Removing the plugin is harmless (D-49) | | |
-| 11 | Version reporting | | |
-| 12 | KDE flat profile at next login | | |
-| 13 | The whole promise, cold | | |
+| 1 | Sideload the real artifact via Install from ZIP/URL | Pass | Decky accepted zip; entry reads FrickPad, cursor icon; all 3 paths on disk |
+| 2 | Pre-install view | Pass | Install-only view clean, no tuning controls |
+| 3 | Sentinel config survives install | N/A | Not executable as written: pre-creating ~/frickpad flips installed=true and hides the Install button (checklist sequencing defect). Never-clobber rule covered by unit tests + structurally unreachable via UI |
+| 4 | One-press install, no password, every on-device effect | Pass | Zero password prompts; all effects landed; unit byte-identical to repo; flick works |
+| 5 | Fresh-default physics, no migration line | Pass | Custom 1 label, tuned defaults (2500/3.0/0.85/1.0), no migration line |
+| 6 | Device selection with an empty device_filter | Pass | Empty device_filter; heuristic bound 'Legion Controller Touchpad' (event14) |
+| 7 | Blocked-touchpad detection and one-tap repair | Pass | Re-broken file detected (banner), dead flick confirmed, one tap repaired; .orig backup created |
+| 8 | The live preset label (D-59) | Pass | Label Custom 1 after regenerate route (uninstall/reinstall cycle) |
+| 9 | Uninstall daemon is a full wipe | Pass | Full wipe (unit+dir gone, service inactive); kcminputrc and InputPlumber untouched (D-51) |
+| 10 | Removing the plugin is harmless (D-49) | Pass | Daemon active and config intact with plugin removed via Decky; re-sideload fine |
+| 11 | Version reporting | Partial | Dev-deploy half: panel version matches version.txt exactly. Release half (tag-push X.Y.Z) deferred to first GitHub release |
+| 12 | KDE flat profile at next login | Pass | Pointer acceleration profile = Flat after Desktop login; glide works in Desktop |
+| 13 | The whole promise, cold | Deferred | Needs a published GitHub Release. Local-zip subset (sideload -> Install -> flick, no terminal/password) proven via checks 1+4 |
+
+*Executed 2026-07-31 against build 0.1.0+6bf3473; 10 pass, 1 N/A (checklist defect), 2 deferred to first GitHub release.*
