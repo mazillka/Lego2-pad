@@ -19,15 +19,18 @@ FrickPad даёт тачпаду Lenovo Legion Go 2 на SteamOS инерцию 
 - ✓ Диагностика: diag.py (список устройств, grab-проба, запись потока)
 - ✓ Деплой одной командой (deploy.sh, rsync по SSH)
 
+- ✓ SIGHUP-reload: демон перечитывает конфиг на лету, без рестарта — Phase 1
+- ✓ Параметр физики `curve` (0..1) с сохранением длины пробега — Phase 1
+- ✓ Пресеты в демоне (default + 3 custom) и авто-переключение по режиму — Phase 1
+- ✓ Миграция конфига v1 → v2 без потери настроек — Phase 1
+- ✓ Decky-бэкенд (root): get_state / toggle_service / save_config+SIGHUP — Phase 2
+- ✓ Decky-фронтенд: тумблер, пресеты, живые слайдеры, авто-режим, advanced — Phase 3
+- ✓ Деплой плагина одной командой (deploy-plugin.sh, staleness-гейт) — Phase 2
+- ✓ Дистрибуция: sideload-ZIP (frickpad.zip), one-press установка/удаление демона из root-бэкенда, детект и одно-теп ремонт InputPlumber-блока, эвристика выбора тачпада, INSTALL.md — Phase 4 (проверено на девайсе 2026-07-31)
+
 ### Active
 
-- [ ] SIGHUP-reload: демон перечитывает конфиг на лету, без рестарта
-- [ ] Параметр физики `curve` (0..1): форма затухания линейное↔экспоненциальное с сохранением длины пробега
-- [ ] Пресеты в демоне: default (зашит) + 3 custom-слота; авто-переключение пресета по режиму (десктоп/gamescope) внутри демона
-- [ ] Миграция конфига v1 (плоский) → v2 (пресеты) без потери настроек
-- [ ] Decky-плагин, бэкенд (root): get_state / toggle_service / save_config+SIGHUP
-- [ ] Decky-плагин, фронтенд (@decky/ui): тумблер демона, селектор пресета, живые слайдеры (порог, трение, скорость, форма затухания), сохранение в слот, авто-режим (2 назначения), advanced-секция (stop_speed, max_speed, тап-клик)
-- [ ] Деплой плагина: сборка на маке (node/rollup), rsync в ~/homebrew/plugins/ggglide, перезапуск plugin_loader
+- [ ] Первый GitHub Release: push main + тег vX.Y.Z → CI собирает и публикует frickpad.zip (закрывает UAT-проверки 11/13)
 
 ### Out of Scope
 
@@ -66,11 +69,14 @@ FrickPad даёт тачпаду Lenovo Legion Go 2 на SteamOS инерцию 
 |----------|-----------|---------|
 | Чистый Python + stdlib вместо python-evdev/Rust | Нет C-расширений на immutable SteamOS; мгновенная итерация по SSH | ✓ Good |
 | Сначала standalone-демон, Decky потом | Доказать физику до вложений в UI | ✓ Good |
-| Плагин = тонкий пульт к systemd-демону (SIGHUP + JSON) | Демон живёт без Decky; минимум машинерии | — Pending |
-| Пресеты и авто-режим в демоне, не в плагине | Работает даже при закрытом оверлее | — Pending |
+| Плагин = тонкий пульт к systemd-демону (SIGHUP + JSON) | Демон живёт без Decky; минимум машинерии | ✓ Good — демон пережил удаление плагина на девайсе (Check 10) |
+| Пресеты и авто-режим в демоне, не в плагине | Работает даже при закрытом оверлее | ✓ Good |
 | Патч стокового yaml InputPlumber (не /etc-оверрайд) | devices.d не замещает; проверено экспериментально | ✓ Good |
 | Тап-клик синтезирует демон только в gamescope | В десктопе кликает KDE — дублирование недопустимо | ✓ Good |
-| curve вместо ease-in/ease-out пары | Ease-in физически бессмыслен для инерции | — Pending |
+| curve вместо ease-in/ease-out пары | Ease-in физически бессмыслен для инерции | ✓ Good |
+| Payload демона внутри плагин-ZIP, установка = локальная копия (D-45/D-46) | Версии плагина и демона не могут разъехаться; установка офлайн, без пароля | ✓ Good — Check 4 |
+| Uninstall = полный wipe; Decky-хук _uninstall = no-op (D-49/D-50) | Обновление плагина не убивает демон; явный выход через кнопку | ✓ Good — Checks 9/10 |
+| Display-имя FrickPad, лог-путь от имени папки (D-58) | Ресёрч показал: миграция дир на девайсе не нужна | ✓ Good — Check 1 |
 
 ## Evolution
 
@@ -90,4 +96,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-07-30 after initialization*
+*Last updated: 2026-07-31 after Phase 4 (Distribution) — milestone v1.0 all phases complete*
