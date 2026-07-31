@@ -13,3 +13,5 @@ release
 .claude/
 docs/superpowers/
 setup.md
+device/VERIFY-phase-*.md
+device/MIGRATION-*.md
