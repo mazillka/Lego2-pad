@@ -1,6 +1,6 @@
 # FrickPad
 
-MacBook-style touchpad cursor inertia for the Lenovo Legion Go 2, on SteamOS.
+Touchpad cursor inertia for the Lenovo Legion Go 2, on SteamOS. (May work on other devices with trackpads, but not tested)
 
 Flick your finger across the touchpad and the cursor keeps gliding, smoothly slowing down
 on its own. Touch the pad again and it stops instantly. It works the same way in Desktop
