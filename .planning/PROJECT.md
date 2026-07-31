@@ -28,9 +28,11 @@ FrickPad даёт тачпаду Lenovo Legion Go 2 на SteamOS инерцию 
 - ✓ Деплой плагина одной командой (deploy-plugin.sh, staleness-гейт) — Phase 2
 - ✓ Дистрибуция: sideload-ZIP (frickpad.zip), one-press установка/удаление демона из root-бэкенда, детект и одно-теп ремонт InputPlumber-блока, эвристика выбора тачпада, INSTALL.md — Phase 4 (проверено на девайсе 2026-07-31)
 
+- ✓ Первый GitHub Release: v1.0.0 — CI собрал и опубликовал frickpad.zip; холодная установка с Releases-страницы проверена на девайсе — Phase 4 (2026-07-31)
+
 ### Active
 
-- [ ] Первый GitHub Release: push main + тег vX.Y.Z → CI собирает и публикует frickpad.zip (закрывает UAT-проверки 11/13)
+*(пусто — веха v1.0 закрыта)*
 
 ### Out of Scope
 

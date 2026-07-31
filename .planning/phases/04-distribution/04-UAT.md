@@ -3,7 +3,7 @@ status: passed
 phase: 04-distribution
 source: [04-VERIFICATION.md]
 started: 2026-07-30T22:26:01Z
-updated: 2026-07-31T07:03:58Z
+updated: 2026-07-31T07:16:17Z
 ---
 
 ## Current Test
@@ -54,7 +54,7 @@ result: passed
 
 ### 11. Version reporting (VERIFY Check 11)
 expected: Panel version matches plugin/version.txt for a dev deploy; a tag-triggered build reports bare X.Y.Z with no SHA suffix
-result: passed (dev half); release half blocked on first GitHub release
+result: passed — dev half matched version.txt; v1.0.0 release build reports clean semver on device
 
 ### 12. KDE flat profile takes effect at next login (VERIFY Check 12)
 expected: After logging out and back into Desktop mode, the pointer-acceleration profile for the virtual mouse reads Flat
@@ -62,15 +62,15 @@ result: passed
 
 ### 13. The whole promise, cold (VERIFY Check 13)
 expected: Wipe both plugin and daemon, then run the entire download → verify → sideload → Install → flick journey using only the device — no terminal, no password at any point
-result: blocked on first GitHub release; local-zip subset passed via tests 1+4
+result: passed — cold run from Releases page: download, sideload, Install, glide; no terminal, no password. (On-device checksum verify has no terminal-free path — recorded as INSTALL.md documentation note, per checklist)
 
 ## Summary
 
 total: 13
-passed: 10
+passed: 12
 issues: 0
 pending: 0
 skipped: 1
-blocked: 2
+blocked: 0
 
 ## Gaps

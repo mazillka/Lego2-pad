@@ -2,7 +2,7 @@
 phase: 04-distribution
 verified: 2026-07-30T22:22:55Z
 status: passed
-score: 14/14 must-haves verified; device checks executed 2026-07-31 — 10 pass, 1 N/A (checklist defect), 2 deferred to first GitHub release (see 04-UAT.md)
+score: 14/14 must-haves verified; device checks executed 2026-07-31 — 12 pass, 1 N/A (checklist defect), 0 fail; v1.0.0 released on GitHub (see 04-UAT.md)
 behavior_unverified: 0
 overrides_applied: 0
 human_verification:

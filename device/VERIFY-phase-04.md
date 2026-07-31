@@ -383,8 +383,8 @@ mechanism itself, since the two are different kinds of finding.
 | 8 | The live preset label (D-59) | Pass | Label Custom 1 after regenerate route (uninstall/reinstall cycle) |
 | 9 | Uninstall daemon is a full wipe | Pass | Full wipe (unit+dir gone, service inactive); kcminputrc and InputPlumber untouched (D-51) |
 | 10 | Removing the plugin is harmless (D-49) | Pass | Daemon active and config intact with plugin removed via Decky; re-sideload fine |
-| 11 | Version reporting | Partial | Dev-deploy half: panel version matches version.txt exactly. Release half (tag-push X.Y.Z) deferred to first GitHub release |
+| 11 | Version reporting | Pass | Dev half matched; v1.0.0 tag-push build reports bare 1.0.0 on device (D-56) |
 | 12 | KDE flat profile at next login | Pass | Pointer acceleration profile = Flat after Desktop login; glide works in Desktop |
-| 13 | The whole promise, cold | Deferred | Needs a published GitHub Release. Local-zip subset (sideload -> Install -> flick, no terminal/password) proven via checks 1+4 |
+| 13 | The whole promise, cold | Pass | Releases page -> download -> sideload -> Install -> flick; zero terminal, zero password. Checksum sub-step: documentation-gap note (no terminal-free path on device) |
 
-*Executed 2026-07-31 against build 0.1.0+6bf3473; 10 pass, 1 N/A (checklist defect), 2 deferred to first GitHub release.*
+*Executed 2026-07-31 against build 0.1.0+6bf3473; final after v1.0.0 release (2026-07-31): 12 pass, 1 N/A (checklist defect), 0 fail. CI fix f76dd0e (stamp before typecheck) was required to cut the release.*
