@@ -55,6 +55,12 @@ jobs:
         working-directory: plugin
         run: pnpm install --frozen-lockfile
 
+      # src/version.ts is generated (gitignored) -- a fresh CI checkout has
+      # no copy, so it must be stamped before tsc runs. package-release.sh
+      # re-stamps with the same override, so this is idempotent.
+      - name: Stamp version
+        run: FRICKPAD_RELEASE_VERSION="${GITHUB_REF_NAME#v}" node plugin/scripts/stamp-version.mjs
+
       - name: Typecheck plugin
         working-directory: plugin
         run: pnpm run typecheck
