@@ -7,3 +7,8 @@ plugin/src/version.ts
 plugin/defaults/daemon/frickpad/
 plugin/defaults/daemon/patch-inputplumber.py
 release
+
+# Internal planning/workflow artifacts (local only, not for the public repo)
+.planning/
+.claude/
+docs/superpowers/
