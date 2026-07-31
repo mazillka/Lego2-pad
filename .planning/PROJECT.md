@@ -43,6 +43,21 @@ FrickPad даёт тачпаду Lenovo Legion Go 2 на SteamOS инерцию 
 - Game Mode EVIOCGRAB-захват тачпада — экспериментально проверено: gamescope сам ведёт курсор от raw evdev, захват убивает указатель (флаг grab_in_gamescope оставлен выключенным)
 - Устранение мерцания иконки курсора на Home-экране Steam — источник в hidraw-канале Steam Input, ниже evdev не достать
 
+## Current State
+
+**Shipped v1.0 (2026-07-31).** Systemd-демон (чистый stdlib Python, 270 pytest) + Decky-плагин FrickPad (root-бэкенд, React QAM-панель, 38 node:test) + дистрибуция: GitHub Release v1.0.0 с sideload-ZIP, one-press установка/удаление демона, детект и одно-теп ремонт InputPlumber-блока после обновлений SteamOS. Полный путь «незнакомец ставит FrickPad без SSH и пароля» проверен вхолодную на живом девайсе. ~30k строк, 189 коммитов, 2 дня.
+
+Tech debt (9 minor items): см. milestones/v1.0-MILESTONE-AUDIT.md.
+
+## Next Milestone Goals
+
+Не выбраны — запустить `/gsd-new-milestone`. Кандидаты из отложенного:
+
+- Update path: индикатор «доступна новая версия» / самообновление (sideload-плагины не обновляются сами)
+- Panel device picker (dropdown устройств → device_filter) — если появятся не-Legion пользователи
+- Decky store submission — tier-3, если ZIP приживётся
+- Мелкий техдолг из аудита (Info-находки ревью, Node 20 CI-warnings, doc-drift в архивных требованиях)
+
 ## Context
 
 Однодневный (2026-07-30) путь от пустой папки до рабочей системы. Вся механика демона написана, отревьюена (SDD: per-task ревью + финальное) и проверена на живом девайсе. Ключевые знания об устройстве задокументированы в setup.md §8–10:
@@ -98,4 +113,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-07-31 after Phase 4 (Distribution) — milestone v1.0 all phases complete*
+*Last updated: 2026-07-31 after v1.0 milestone*
