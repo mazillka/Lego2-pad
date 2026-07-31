@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-07-30)
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-07-31 — Milestone v1.0 completed and archived
+Last activity: 2026-07-31 - Completed quick task 260731-d9y: README.md landing page
 
 ## Performance Metrics
 
@@ -158,6 +158,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 260730-sgf | Full rename ggglide → FrickPad (daemon package, systemd unit, plugin identity, deploy scripts, tests, docs) | 2026-07-30 | afc00a7 | [260730-sgf-full-rename-of-the-project-from-ggglide-](./quick/260730-sgf-full-rename-of-the-project-from-ggglide-/) |
+| 260731-d9y | Short README.md landing page (what/why/features/manual, links INSTALL.md) | 2026-07-31 | eaa9723 | [260731-d9y-write-a-short-readme-md-for-the-github-r](./quick/260731-d9y-write-a-short-readme-md-for-the-github-r/) |
 
 ## Deferred Verification
 
